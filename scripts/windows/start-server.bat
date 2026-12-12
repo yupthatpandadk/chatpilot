@@ -18,9 +18,17 @@ if not exist ".env" (
   exit /b 0
 )
 
+rem Lets the Update Center install updates (the server exits with code 42 to ask for one).
+set CHATPILOT_UPDATER=windows
+
 :loop
 echo [%date% %time%] Starting ChatPilot server...
 node --env-file=.env server\index.js
+if %errorlevel%==42 (
+  echo [%date% %time%] Installing update...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0update.ps1"
+  goto loop
+)
 echo [%date% %time%] Server stopped. Restarting in 5 seconds (close this window to stop)...
 timeout /t 5 /nobreak >nul
 goto loop

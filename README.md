@@ -33,6 +33,8 @@ The bot runs on the server 24/7, so it keeps working after the app or browser is
 | **Moderation** | Banned words (or `/regex/`), a link filter with an allow-list and `!permit`, caps, symbol spam and long messages. The bot can delete, time out or ban. Mods and VIPs are exempt. |
 | **Alerts** | Chat messages for subs, resubs, gifted subs, gift bombs, raids, bits and first-time chatters. |
 | **Dashboard** | Live chat with one-click delete, timeout and ban. You can also send messages as the bot and see stats and a bot log. |
+| **Marketplace** | One-click modules (Loyalty points, Giveaways, Polls, Mini-games, Counters, Auto-replies, Auto shout-out, Welcome back) and content packs (command packs, timers, a scam shield and alert styles). |
+| **Update Center** | Shows the installed version and what's new. The server checks GitHub for releases and installs updates with one click, or automatically. |
 | **Own bot account** | Settings → Bot account → *Use my own bot account*. Switch back to the shared bot at any time. |
 
 ---
@@ -117,6 +119,19 @@ window.CHATPILOT_SERVER = 'https://my-pc.tail1234.ts.net';
 Commit and push. GitHub then rebuilds the Windows, Android and iOS apps so they open your server. The GitHub Pages copy of the site also forwards there.
 
 ---
+
+## Marketplace
+- **Modules** are features you switch on per channel. Each has its own settings (Marketplace → Settings).
+- **Content packs** add commands, timers, blocked phrases or alert messages. **Remove** takes out exactly what the pack added.
+- **Your own packs (admins):** put a `.json` file in the server's `data/marketplace/` folder. Use the same format as `server/marketplace/packs.json`, then restart the server.
+
+## Update Center and releases
+- The server asks GitHub for the latest release every 30 minutes. To check a different repo, set `UPDATE_REPO`; to change the interval, set `UPDATE_CHECK_MINUTES`.
+- When a newer version exists, every open dashboard gets a notice, and the **Updates** tab shows the release notes.
+- Admins press **Install** or turn on **Install updates automatically**:
+  - **Ubuntu installer:** a systemd unit (`chatpilot-update.path`) pulls the release and rebuilds the container.
+  - **Windows** `start-server.bat`: downloads `ChatPilot-Server.zip` and restarts. Your `.env` file and `data` folder are kept.
+- **To publish a new version:** raise `version` in `package.json` and add a `## vX.Y.Z` section to `CHANGELOG.md`, then push to `main`. GitHub builds everything and creates the release, and running servers see it within 30 minutes.
 
 ## The apps
 

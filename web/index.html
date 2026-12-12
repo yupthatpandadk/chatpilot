@@ -22,6 +22,7 @@
       <button class="nav-btn" data-tab="events"><span class="ic">🎉</span><span>Alerts</span></button>
       <button class="nav-btn" data-tab="market"><span class="ic">🛍️</span><span>Market</span></button>
       <button class="nav-btn" data-tab="quotes"><span class="ic">📜</span><span>Quotes</span></button>
+      <button class="nav-btn" data-tab="updates"><span class="ic">🔄</span><span>Updates<span class="nav-dot" id="updDot" hidden></span></span></button>
       <button class="nav-btn" data-tab="settings"><span class="ic">⚙️</span><span>Settings</span></button>
     </nav>
 
@@ -112,6 +113,15 @@
           <button class="btn primary" id="addQuote">+ Add quote</button>
         </div>
         <div id="quoteList" class="list"></div>
+      </section>
+
+      <!-- UPDATE CENTER -->
+      <section class="tab" id="tab-updates">
+        <div class="section-head">
+          <div><h1>Update Center</h1><p class="muted">ChatPilot checks GitHub for new releases. New versions show up here.</p></div>
+          <button class="btn" id="updCheck" hidden>Check now</button>
+        </div>
+        <div id="updBody"><div class="empty">Loading…</div></div>
       </section>
 
       <!-- SETTINGS -->

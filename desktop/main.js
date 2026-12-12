@@ -1,5 +1,5 @@
 // ChatPilot – Windows app (Electron). Opens the ChatPilot dashboard; the bot itself runs on the server.
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const path = require('path');
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -32,6 +32,8 @@ function createWindow() {
     if (!/^(https?|file):/.test(url)) { e.preventDefault(); shell.openExternal(url); }
   });
 }
+
+ipcMain.handle('version', () => app.getVersion());
 
 app.whenReady().then(() => {
   app.setAppUserModelId('com.chatpilot.app');

@@ -47,17 +47,40 @@ TWITCH_CLIENT_SECRET=$SEC
 PUBLIC_URL=$URL
 ADMIN_LOGINS=$ADM
 PORT=$PORT
+CHATPILOT_UPDATER=systemd
 ENV
   chmod 600 .env
 else
   sed -i "s#^PUBLIC_URL=.*#PUBLIC_URL=$URL#" .env
+  grep -q '^CHATPILOT_UPDATER=' .env || echo 'CHATPILOT_UPDATER=systemd' >> .env
   echo "Kept your existing settings in $DIR/.env"
 fi
 mkdir -p data
+
+# Update Center: the server drops data/update-request; systemd notices and runs the updater.
+cat > /etc/systemd/system/chatpilot-update.service <<UNIT
+[Unit]
+Description=ChatPilot updater
+[Service]
+Type=oneshot
+ExecStart=$DIR/scripts/ubuntu/update.sh
+UNIT
+cat > /etc/systemd/system/chatpilot-update.path <<UNIT
+[Unit]
+Description=Watch for ChatPilot update requests
+[Path]
+PathExists=$DIR/data/update-request
+[Install]
+WantedBy=multi-user.target
+UNIT
+chmod +x scripts/ubuntu/*.sh
+systemctl daemon-reload
+systemctl enable --now chatpilot-update.path >/dev/null
 
 docker compose up -d --build
 echo
 echo "ChatPilot is running at $URL"
 echo "1. Make sure your Twitch app's OAuth Redirect URL is exactly: $URL/auth/callback"
 echo "2. Open $URL, log in, then Settings -> Admin: shared bot -> Connect shared bot."
-echo "Logs: sudo docker compose -f $DIR/docker-compose.yml logs -f      Update: run this installer again."
+echo "Logs: sudo docker compose -f $DIR/docker-compose.yml logs -f"
+echo "Updates: install them from the Update Center in the dashboard (or run this installer again)."

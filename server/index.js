@@ -10,6 +10,7 @@ const { TwitchAuth, BROADCASTER_SCOPES, BOT_SCOPES } = require('./twitch');
 const { BotManager, stripAccount } = require('./manager');
 const { defaultConfig, mergeConfig } = require('../web/js/bot.js');
 const marketplace = require('./marketplace');
+const { UpdateCenter } = require('./updates');
 
 const WEB_ROOT = path.join(__dirname, '..', 'web');
 const SESSION_DAYS = 60;
@@ -24,14 +25,22 @@ function createServer(env, deps) {
   const PUBLIC_URL = String(env.PUBLIC_URL || 'http://localhost:' + (env.PORT || 3000)).replace(/\/+$/, '');
   const SECURE = PUBLIC_URL.startsWith('https://');
   const ADMINS = String(env.ADMIN_LOGINS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-  const store = deps.store || new Store(env.DATA_DIR || path.join(__dirname, '..', 'data'));
+  const DATA_DIR = env.DATA_DIR || path.join(__dirname, '..', 'data');
+  const store = deps.store || new Store(DATA_DIR);
   const auth = deps.auth || new TwitchAuth({
     clientId: env.TWITCH_CLIENT_ID, clientSecret: env.TWITCH_CLIENT_SECRET,
     redirectUri: PUBLIC_URL + '/auth/callback', fetchImpl: deps.fetch,
   });
   const manager = new BotManager({ store, auth, WebSocketImpl: deps.WebSocketImpl });
   const pending = new Map(); // oauth state -> { kind, channelId, created }
-  const packs = marketplace.loadPacks(env.DATA_DIR || path.join(__dirname, '..', 'data'));
+  const packs = marketplace.loadPacks(DATA_DIR);
+  const updates = new UpdateCenter({
+    env, dataDir: DATA_DIR, fetchImpl: deps.fetch, exit: deps.exit,
+    onAvailable: (st) => {
+      console.log('Update available: ' + st.current + ' -> ' + st.latest);
+      for (const rt of manager.runtimes.values()) rt.push('update', { latest: st.latest, current: st.current });
+    },
+  });
 
   // ---------- helpers ----------
   function parseCookies(req) {
@@ -199,6 +208,21 @@ function createServer(env, deps) {
         req.on('close', () => { clearInterval(ping); rt.clients.delete(res); });
         return;
       }
+      case 'GET /api/updates':
+        return json(res, 200, Object.assign(updates.status(), { isAdmin: s.isAdmin }));
+      case 'POST /api/updates/check':
+        if (!s.isAdmin) return json(res, 403, { error: 'Admins only' });
+        await updates.check();
+        return json(res, 200, Object.assign(updates.status(), { isAdmin: true }));
+      case 'POST /api/updates/install':
+        if (!s.isAdmin) return json(res, 403, { error: 'Admins only' });
+        try { await updates.install(); return json(res, 200, { ok: true }); } catch (e) { return json(res, 400, { error: e.message }); }
+      case 'POST /api/updates/auto': {
+        if (!s.isAdmin) return json(res, 403, { error: 'Admins only' });
+        const body = await readBody(req);
+        updates.setAuto(!!body.on);
+        return json(res, 200, { ok: true, auto: !!body.on });
+      }
       case 'GET /api/marketplace':
         return json(res, 200, marketplace.publicCatalog(packs));
       case 'POST /api/marketplace/pack': {
@@ -291,7 +315,7 @@ function createServer(env, deps) {
     }
   });
 
-  return { server, store, manager, PUBLIC_URL };
+  return { server, store, manager, updates, PUBLIC_URL };
 }
 
 module.exports = { createServer };
@@ -304,15 +328,19 @@ if (require.main === module) {
     process.exit(1);
   }
   if (typeof WebSocket === 'undefined') { console.error('Node 22 or newer is required.'); process.exit(1); }
-  const { server, manager, store, PUBLIC_URL } = createServer(env);
+  const { server, manager, store, updates, PUBLIC_URL } = createServer(env, {
+    // Windows updater: stop the bots cleanly, then exit so start-server.bat installs the update.
+    exit: (code) => { manager.stopAll(); server.close(); setTimeout(() => process.exit(code), 500); },
+  });
   const port = parseInt(env.PORT || '3000', 10);
   server.listen(port, async () => {
     console.log('ChatPilot server on port ' + port + ' (' + PUBLIC_URL + ')');
     if (!store.getShared()) console.log('No shared bot yet: log in as an admin and press "Connect shared bot" in Settings.');
     const n = await manager.startAll();
-    console.log('Started ' + n + ' channel bot(s).');
+    console.log('Started ' + n + ' channel bot(s). Version ' + updates.current + ', updater: ' + (env.CHATPILOT_UPDATER || 'manual') + '.');
+    updates.start();
   });
-  const shutdown = () => { manager.stopAll(); server.close(); setTimeout(() => process.exit(0), 500); };
+  const shutdown = () => { updates.stop(); manager.stopAll(); server.close(); setTimeout(() => process.exit(0), 500); };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

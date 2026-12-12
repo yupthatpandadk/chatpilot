@@ -65,7 +65,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
-      - run: node scripts/set-server.js
+      - run: node scripts/set-server.js && node scripts/set-version.js
       - run: npx cap sync android
       - name: Build APK
         working-directory: android
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: node scripts/set-server.js
+      - run: node scripts/set-server.js && node scripts/set-version.js
       - run: npx cap sync ios
       - name: Build for the iOS Simulator (unsigned)
         run: |
@@ -106,6 +106,12 @@ jobs:
       - uses: actions/checkout@v4
       - id: v
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          awk -v v="## v$V" '$0==v{f=1;next} /^## v/{f=0} f' CHANGELOG.md > notes.md
+          printf '\n---\n**Downloads:** Windows `ChatPilot-*-setup.exe` (or `-portable.exe`), Android `ChatPilot-android.apk`, server `ChatPilot-Server.zip`. Setup: see the [README](https://github.com/%s#readme).\n' "${{ github.repository }}" >> notes.md
+          cat notes.md
       - uses: actions/download-artifact@v4
         with: { path: out, pattern: ChatPilot-*, merge-multiple: true }
       - name: Package the server for self-hosting
@@ -118,10 +124,5 @@ jobs:
           name: ChatPilot ${{ steps.v.outputs.version }}
           target_commitish: ${{ github.sha }}
           overwrite_files: true
-          body: |
-            **Server (run the bot on your own PC):** `ChatPilot-Server.zip`. See "Hosting the server" in the README.
-            **Windows:** `ChatPilot-*-setup.exe` (installer) or `ChatPilot-*-portable.exe` (no install).
-            **Android:** `ChatPilot-android.apk` (allow installing unknown apps).
-            **iOS:** `ChatPilot-ios-simulator.zip` is a simulator build. To install on an iPhone, open the project in Xcode on a Mac (see README).
-            Setup steps are in the [README](https://github.com/${{ github.repository }}#readme).
+          body_path: notes.md
           files: out/*

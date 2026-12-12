@@ -183,6 +183,19 @@ label.check { flex-direction: row; margin-bottom: 0; align-items: center; gap: 8
 .lb td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
 .lb td:last-child { text-align: right; }
 
+/* Update Center */
+.nav-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--err); margin-left: 6px; vertical-align: middle; }
+.nav-dot[hidden] { display: none; }
+.ver-row { display: flex; gap: 24px; flex-wrap: wrap; margin: 6px 0 12px; }
+.ver-row div b { display: block; font-size: 1.3rem; }
+.ver-row div span { color: var(--muted); font-size: 0.8rem; }
+.notes { font-size: 0.92rem; line-height: 1.55; }
+.notes h3 { font-size: 1rem; margin: 14px 0 4px; }
+.notes ul { margin: 4px 0; padding-left: 20px; }
+.banner { border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; background: rgba(155, 92, 255, 0.14); border: 1px solid var(--accent); }
+.banner.ok { background: rgba(62, 207, 142, 0.1); border-color: var(--ok); }
+.banner.bad { background: rgba(255, 93, 108, 0.1); border-color: var(--err); }
+
 @media (max-width: 900px) {
   .dash-grid { grid-template-columns: 1fr; }
   .log-card { max-height: 220px; }

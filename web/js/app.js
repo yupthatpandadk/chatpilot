@@ -7,7 +7,7 @@
 
   const { mergeConfig, defaultConfig, uid } = window.ChatPilotBot;
   const { Emitter } = window.ChatPilotIRC;
-  const VERSION = '2.0.0';
+  const VERSION = '2.1.0';
 
   // ---------- helpers ----------
   const $ = (s, el) => (el || document).querySelector(s);
@@ -97,6 +97,7 @@
     });
     ['message', 'usernotice', 'clearmsg', 'clearchat', 'log', 'stats'].forEach((n) => on(n, (d) => remote.emit(n, d)));
     on('moderated', (d) => remote.emit('moderated', d));
+    on('update', (d) => { toast('ChatPilot ' + d.latest + ' is available. See the Update Center.', 6000); loadUpdates(true); });
     on('state', (d) => remote.emit('state', d.state, d.detail));
     on('config', (c) => { remote.config = mergeConfig(c); renderCommands(); renderQuotes(); renderMarket(); });
     es.onerror = () => { if (es.readyState === 2) setTimeout(connectEvents, 5000); };
@@ -577,6 +578,122 @@
   }
   $$('.nav-btn[data-tab="market"]').forEach((b) => b.addEventListener('click', loadMarket));
 
+  // ---------- update center ----------
+  let upd = null;
+  let appVersion = null;
+  async function getAppVersion() {
+    try {
+      if (window.desktop && window.desktop.getVersion) return { kind: 'windows', version: await window.desktop.getVersion() };
+      const cap = window.Capacitor;
+      if (cap && cap.Plugins && cap.Plugins.App && cap.isNativePlatform && cap.isNativePlatform()) {
+        const info = await cap.Plugins.App.getInfo();
+        return { kind: cap.getPlatform(), version: info.version };
+      }
+    } catch (e) { /* ignore */ }
+    return { kind: 'web', version: null };
+  }
+  const newerThan = (a, b) => {
+    const p = (v) => (String(v || '').match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+    const x = p(a); const y = p(b);
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+    return false;
+  };
+  function mdToHtml(md) {
+    const lines = esc(md).split(/\r?\n/);
+    let out = ''; let inList = false;
+    const inline = (t) => t.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    for (const l of lines) {
+      const li = /^\s*[-*]\s+(.*)/.exec(l);
+      if (li) { if (!inList) { out += '<ul>'; inList = true; } out += '<li>' + inline(li[1]) + '</li>'; continue; }
+      if (inList) { out += '</ul>'; inList = false; }
+      const h = /^#{1,6}\s+(.*)/.exec(l);
+      if (h) out += '<h3>' + inline(h[1]) + '</h3>';
+      else if (l.trim()) out += '<p style="margin:4px 0">' + inline(l) + '</p>';
+    }
+    return out + (inList ? '</ul>' : '');
+  }
+  async function loadUpdates(quiet) {
+    try { upd = await api('GET', '/api/updates'); } catch (e) { if (!quiet) $('#updBody').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+    if (!appVersion) appVersion = await getAppVersion();
+    const appOutdated = appVersion.version && upd.latest && newerThan(upd.latest, appVersion.version);
+    $('#updDot').hidden = !(upd.updateAvailable && upd.isAdmin) && !appOutdated;
+    renderUpdates();
+  }
+  function renderUpdates() {
+    if (!upd) return;
+    const u = upd;
+    $('#updCheck').hidden = !u.isAdmin;
+    let html = '';
+    // Server
+    html += '<div class="card"><h2>🖥️ ChatPilot server</h2>';
+    if (u.installing) html += '<div class="banner">Installing the update… the bot reconnects by itself in a minute or two.</div>';
+    else if (u.updateAvailable) html += '<div class="banner">Version ' + esc(u.latest) + ' is available.</div>';
+    else if (u.latest) html += '<div class="banner ok">You are up to date.</div>';
+    if (u.lastResult && u.lastResult.message) html += '<div class="banner ' + (u.lastResult.ok ? 'ok' : 'bad') + '">Last update: ' + esc(u.lastResult.message) + (u.lastResult.at ? ' (' + esc(new Date(u.lastResult.at).toLocaleString()) + ')' : '') + '</div>';
+    if (u.lastError) html += '<div class="banner bad">Could not reach GitHub: ' + esc(u.lastError) + '</div>';
+    html += '<div class="ver-row"><div><b>' + esc(u.current) + '</b><span>installed</span></div><div><b>' + esc(u.latest || '…') + '</b><span>latest on GitHub</span></div>' +
+      '<div><b style="font-size:1rem;margin-top:6px">' + (u.lastChecked ? esc(new Date(u.lastChecked).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : 'not yet') + '</b><span>last checked</span></div></div>';
+    if (u.isAdmin) {
+      if (u.canSelfUpdate) {
+        html += '<div class="row">' + (u.updateAvailable && !u.installing ? '<button class="btn primary" id="updInstall">Install ' + esc(u.latest) + ' now</button>' : '') +
+          '<label class="toggle-row">' + sw(u.auto, 'id="updAuto"') + '<span>Install updates automatically</span></label></div>';
+      } else {
+        html += '<p class="muted small">This server was not installed with the ChatPilot installer, so it can\'t update itself. To update: on Ubuntu, run the installer command again; on Windows, use <code>start-server.bat</code>; with Docker, run <code>git pull && docker compose up -d --build</code>.</p>';
+      }
+    } else {
+      html += '<p class="muted small">The ChatPilot admin installs server updates.</p>';
+    }
+    html += '</div>';
+    // This app
+    const dl = u.downloads || {};
+    html += '<div class="card"><h2>📱 This app</h2>';
+    if (appVersion.kind === 'web') html += '<p class="muted">The website always runs the server\'s newest version, so there is nothing to install.</p>';
+    else {
+      const out = u.latest && newerThan(u.latest, appVersion.version);
+      html += '<div class="ver-row"><div><b>' + esc(appVersion.version || '?') + '</b><span>your ' + esc(appVersion.kind) + ' app</span></div><div><b>' + esc(u.latest || '…') + '</b><span>latest</span></div></div>';
+      const link = appVersion.kind === 'windows' ? dl.windows : appVersion.kind === 'android' ? dl.android : null;
+      if (out && link) html += '<a class="btn primary" href="' + esc(link) + '" target="_blank" rel="noopener">Download ' + esc(u.latest) + '</a>';
+      else if (out && appVersion.kind === 'ios') html += '<p class="muted small">A new version is available. Update it from Xcode or TestFlight.</p>';
+      else html += '<p class="muted small">Your app is up to date. Most new features arrive through the server, so you rarely need to reinstall.</p>';
+    }
+    html += '<div class="row" style="margin-top:10px">' +
+      (dl.windows ? '<a class="btn small" href="' + esc(dl.windows) + '" target="_blank" rel="noopener">Windows installer</a>' : '') +
+      (dl.android ? '<a class="btn small" href="' + esc(dl.android) + '" target="_blank" rel="noopener">Android APK</a>' : '') +
+      (u.release ? '<a class="btn small ghost" href="' + esc(u.release.url) + '" target="_blank" rel="noopener">Release on GitHub</a>' : '') + '</div></div>';
+    // Notes
+    if (u.release && u.release.notes) {
+      html += '<div class="card"><h2>📝 What\'s new in ' + esc(u.release.name) + '</h2><div class="notes">' + mdToHtml(u.release.notes) + '</div>' +
+        (u.release.publishedAt ? '<p class="muted small">Released ' + esc(new Date(u.release.publishedAt).toLocaleDateString()) + '</p>' : '') + '</div>';
+    }
+    $('#updBody').innerHTML = html;
+  }
+  $('#updCheck').addEventListener('click', async () => {
+    $('#updCheck').disabled = true;
+    try { upd = Object.assign(await api('POST', '/api/updates/check'), {}); renderUpdates(); toast(upd.updateAvailable ? 'Update available: ' + upd.latest : 'You are up to date'); } catch (e) { toast(e.message); }
+    $('#updCheck').disabled = false;
+  });
+  $('#updBody').addEventListener('click', async (e) => {
+    if (e.target.id !== 'updInstall') return;
+    if (!confirm('Install ChatPilot ' + upd.latest + '? The bot goes offline for about a minute while the server restarts.')) return;
+    try {
+      await api('POST', '/api/updates/install');
+      upd.installing = true; renderUpdates();
+      const from = upd.current;
+      const poll = setInterval(async () => {
+        try {
+          const s = await api('GET', '/api/updates');
+          if (s.current !== from) { clearInterval(poll); toast('Updated to ' + s.current + '! Reloading…'); setTimeout(() => location.reload(), 1500); }
+        } catch (err) { /* server restarting */ }
+      }, 5000);
+    } catch (err) { toast(err.message, 6000); }
+  });
+  $('#updBody').addEventListener('change', async (e) => {
+    if (e.target.id !== 'updAuto') return;
+    try { await api('POST', '/api/updates/auto', { on: e.target.checked }); upd.auto = e.target.checked; toast(e.target.checked ? 'Updates install automatically' : 'Automatic updates off'); } catch (err) { toast(err.message); }
+  });
+  $$('.nav-btn[data-tab="updates"]').forEach((b) => b.addEventListener('click', () => loadUpdates()));
+
   // ---------- settings: account & bot ----------
   function renderSettings() {
     const c = cfg();
@@ -693,6 +810,7 @@
     renderAll();
     setStatus(me.state);
     connectEvents();
+    loadUpdates(true);
     if (me.loginInvalid) toast('Your Twitch login expired. Use "Switch account" in Settings to log in again.', 8000);
     if (location.hash === '#settings') { showTab('settings'); history.replaceState(null, '', location.pathname); }
     else if (!me.enabled) showTab('settings');
