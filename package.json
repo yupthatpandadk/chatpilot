@@ -1,20 +1,20 @@
 {
   "name": "chatpilot",
   "productName": "ChatPilot",
-  "version": "1.0.0",
-  "description": "ChatPilot – a chat bot for Twitch: commands, timers, moderation and alerts. Website, Windows, Android and iOS.",
+  "version": "2.0.0",
+  "description": "ChatPilot \u2013 a chat bot for Twitch: commands, timers, moderation and alerts. Website, Windows, Android and iOS.",
   "main": "desktop/main.js",
   "license": "MIT",
   "author": "ChatPilot",
   "scripts": {
-    "web": "node headless/serve.js",
+    "start": "node server/index.js",
+    "dev": "node --env-file-if-exists=.env server/index.js",
     "test": "node --test tests/*.test.js",
     "desktop": "electron .",
     "dist:win": "electron-builder --win portable nsis --x64",
-    "cap:sync": "cap sync",
-    "android": "cap sync android && cap open android",
-    "ios": "cap sync ios && cap open ios",
-    "headless": "node headless/run.js"
+    "set-server": "node scripts/set-server.js",
+    "android": "node scripts/set-server.js && cap sync android && cap open android",
+    "ios": "node scripts/set-server.js && cap sync ios && cap open ios"
   },
   "build": {
     "appId": "com.chatpilot.app",
@@ -50,5 +50,8 @@
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
     "@capacitor/ios": "^9.2.0"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

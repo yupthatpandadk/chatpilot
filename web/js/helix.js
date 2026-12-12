@@ -37,21 +37,32 @@
   }
 
   class Helix {
-    constructor(token, clientId) {
-      this.token = String(token || '').replace(/^oauth:/i, '').trim();
+    /**
+     * @param token     a token string, or an async function returning one (lets a server refresh tokens)
+     * @param clientId  the Twitch app Client ID the token belongs to
+     * @param onUnauthorized optional async function called once on HTTP 401 before retrying
+     */
+    constructor(token, clientId, onUnauthorized) {
+      this.token = typeof token === 'function' ? token : String(token || '').replace(/^oauth:/i, '').trim();
       this.clientId = clientId;
+      this.onUnauthorized = onUnauthorized || null;
     }
 
-    async request(method, path, query, body) {
+    async request(method, path, query, body, retried) {
       const qs = query ? '?' + new URLSearchParams(query).toString() : '';
+      const token = typeof this.token === 'function' ? await this.token() : this.token;
       const res = await fetch('https://api.twitch.tv/helix/' + path + qs, {
         method,
         headers: Object.assign(
-          { 'Client-Id': this.clientId, Authorization: 'Bearer ' + this.token },
+          { 'Client-Id': this.clientId, Authorization: 'Bearer ' + token },
           body ? { 'Content-Type': 'application/json' } : {}
         ),
         body: body ? JSON.stringify(body) : undefined,
       });
+      if (res.status === 401 && this.onUnauthorized && !retried) {
+        await this.onUnauthorized();
+        return this.request(method, path, query, body, true);
+      }
       if (res.status === 204) return null;
       let data = null;
       try { data = await res.json(); } catch (e) { /* empty */ }

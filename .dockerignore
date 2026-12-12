@@ -1,0 +1,8 @@
+node_modules
+dist
+android
+ios
+assets
+desktop
+data
+.git

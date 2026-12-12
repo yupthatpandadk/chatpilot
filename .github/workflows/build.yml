@@ -59,6 +59,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - run: npm ci
+      - run: node scripts/set-server.js
       - run: npx cap sync android
       - name: Build APK
         working-directory: android
@@ -79,6 +80,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
+      - run: node scripts/set-server.js
       - run: npx cap sync ios
       - name: Build for the iOS Simulator (unsigned)
         run: |

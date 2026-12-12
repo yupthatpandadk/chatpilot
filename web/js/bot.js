@@ -141,35 +141,44 @@
       this.stop(true);
       this.self = null;
       this.helix = null;
-      if (a.token) {
-        try {
-          const info = await HX.validateToken(a.token);
-          this.self = info;
-          if (!a.username || a.username.toLowerCase() !== info.login) a.username = info.login;
-          this.helix = new HX.Helix(a.token, info.client_id);
-          const missing = HX.SCOPES.filter((s) => !(info.scopes || []).includes(s));
-          if (missing.length) this.log('warn', 'Token is missing scopes: ' + missing.join(', ') + '. Some moderation features will not work.');
-          const days = Math.floor((info.expires_in || 0) / 86400);
-          if (info.expires_in && days < 7) this.log('warn', 'Your login expires in ' + (days || 'less than 1') + ' day(s). Log in again soon.');
-        } catch (e) {
-          this.log('error', e.message);
-          throw e;
-        }
+      let chatOpts;
+      if (this.opts.auth) {
+        // Server mode: the server supplies the bot account and the broadcaster's API access.
+        const auth = await this.opts.auth();
+        this.self = { login: auth.botLogin, user_id: auth.moderatorId };
+        this.helix = auth.helix || null;
+        this.broadcasterId = auth.broadcasterId || '';
+        chatOpts = { username: auth.botLogin, getToken: auth.getBotToken, channel: a.channel };
       } else {
-        this.log('warn', 'No login set: connecting read-only. The bot will not reply.');
+        if (a.token) {
+          try {
+            const info = await HX.validateToken(a.token);
+            this.self = info;
+            if (!a.username || a.username.toLowerCase() !== info.login) a.username = info.login;
+            this.helix = new HX.Helix(a.token, info.client_id);
+            const missing = HX.SCOPES.filter((s) => !(info.scopes || []).includes(s));
+            if (missing.length) this.log('warn', 'Token is missing scopes: ' + missing.join(', ') + '. Some moderation features will not work.');
+            const days = Math.floor((info.expires_in || 0) / 86400);
+            if (info.expires_in && days < 7) this.log('warn', 'Your login expires in ' + (days || 'less than 1') + ' day(s). Log in again soon.');
+          } catch (e) {
+            this.log('error', e.message);
+            throw e;
+          }
+        } else {
+          this.log('warn', 'No login set: connecting read-only. The bot will not reply.');
+        }
+        chatOpts = { username: a.username, token: a.token, channel: a.channel };
       }
 
       this.stats = { messages: 0, chatters: new Set(), commands: 0, modActions: 0, startedAt: Date.now() };
       this.emit('stats', this.stats);
-      const chat = new IRC.TwitchChat({
-        username: a.username, token: a.token, channel: a.channel, WebSocketImpl: this.opts.WebSocketImpl,
-      });
+      const chat = new IRC.TwitchChat(Object.assign(chatOpts, { WebSocketImpl: this.opts.WebSocketImpl }));
       this.chat = chat;
       this.running = true;
       chat.on('state', (s, d) => {
         this.emit('state', s, d);
         if (s === 'connected') {
-          this.log('info', 'Joined #' + a.channel + (chat.anonymous ? ' (read-only)' : ' as ' + a.username));
+          this.log('info', 'Joined #' + a.channel + (chat.anonymous ? ' (read-only)' : ' as ' + chat.username));
           if (this.config.general.joinMessage && !this._joined) chat.say(this.config.general.joinMessage);
           this._joined = true;
         } else if (s === 'reconnecting') {
@@ -180,6 +189,11 @@
       chat.on('notice', (n) => this.log('info', 'Twitch: ' + n.text));
       chat.on('roomstate', (tags) => {
         if (tags['room-id']) this.broadcasterId = tags['room-id'];
+        if (this.opts.auth && !this._modTip) {
+          this._modTip = setTimeout(() => {
+            if (this.chat === chat && !chat.isModHere) this.log('warn', 'Tip: type /mod ' + chat.username + ' in your chat so the bot can reply faster.');
+          }, 3000);
+        }
       });
       chat.on('message', (m) => this._onMessage(m));
       chat.on('usernotice', (n) => this._onUserNotice(n));
@@ -193,6 +207,8 @@
 
     stop(silent) {
       clearInterval(this._timerTick);
+      clearTimeout(this._modTip);
+      this._modTip = null;
       if (this.chat) { this.chat.disconnect(); this.chat = null; }
       if (this.running && !silent) this.log('info', 'Bot stopped.');
       this.running = false;

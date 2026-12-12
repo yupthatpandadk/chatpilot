@@ -61,7 +61,7 @@ h2 { font-size: 1.05rem; margin: 0 0 10px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 16px;
   border-radius: 9px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
-  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: none;
 }
 .btn:hover { border-color: var(--accent); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -180,6 +180,19 @@ label.check { flex-direction: row; margin-bottom: 0; align-items: center; gap: 8
   .topbar { padding: calc(8px + var(--safe-t)) 14px 8px; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .section-head { flex-direction: column; }
-  .chat-log { min-height: 300px; }
+  #tab-dashboard.active { display: block; }
+  .stats { margin-bottom: 14px; }
+  .dash-grid { display: block; }
+  .dash-grid .card { margin-bottom: 14px; }
+  .chat-log { flex: none; height: 52vh; min-height: 0; }
+  .bot-log { flex: none; height: 180px; min-height: 0; }
   .chat-line .mod-tools { display: inline-flex; }
 }
+
+.gate { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 40; }
+.gate[hidden] { display: none; }
+.gate-box { max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.gate-box h1 { font-size: 2rem; }
+.gate-box .btn { font-size: 1.05rem; padding: 12px 22px; }
+.gate-box input { text-align: center; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; }

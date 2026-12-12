@@ -8,3 +8,4 @@ android/build/
 ios/App/Pods/
 ios/App/build/
 ios/DerivedData/
+data/

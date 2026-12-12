@@ -128,7 +128,8 @@
       this.state = 'disconnected';
       this.roomId = '';
       this.isModHere = false;
-      this.anonymous = !this.token;
+      this.getToken = opts.getToken || null; // async () => token, called on every (re)connect
+      this.anonymous = !this.token && !this.getToken;
       this._queue = [];
       this._lastSend = 0;
       this._lastText = '';
@@ -161,10 +162,16 @@
         ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
         if (this.anonymous) {
           ws.send('NICK justinfan' + Math.floor(10000 + Math.random() * 80000));
-        } else {
-          ws.send('PASS oauth:' + this.token);
-          ws.send('NICK ' + this.username);
+          return;
         }
+        Promise.resolve(this.getToken ? this.getToken() : this.token).then((tok) => {
+          if (this.ws !== ws || ws.readyState !== 1) return;
+          ws.send('PASS oauth:' + String(tok || '').replace(/^oauth:/i, ''));
+          ws.send('NICK ' + this.username);
+        }).catch((e) => {
+          this.emit('notice', { id: 'token', text: 'Could not get bot login: ' + e.message });
+          ws.close();
+        });
       };
       ws.onmessage = (ev) => {
         this._lastRx = Date.now();

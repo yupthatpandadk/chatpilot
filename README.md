@@ -1,89 +1,127 @@
 # ChatPilot – a chat bot for Twitch
 
-One bot, four ways to run it: a **website**, a **Windows app (.exe)**, an **Android app** and an **iOS app**.
-They all share the same code (`web/`), so a feature added once shows up everywhere.
+ChatPilot is a chat bot that any streamer can add to their channel by logging in with Twitch.
+A **shared bot account** (for example `ChatPilotBot`) joins every channel, and streamers can connect **their own bot account** instead.
 
-## What it does
+It has four ways in, all showing the same dashboard:
+- **Website**, served by the ChatPilot server
+- **Windows app** (.exe)
+- **Android app**
+- **iOS app**
+
+The bot runs on the server 24/7, so it keeps working after the app or browser is closed.
+
+## How it works
+
+```
+ Streamer ──logs in with Twitch──▶ ChatPilot server ──▶ Twitch chat of each enabled channel
+ (website / Windows / phone)       • stores each channel's commands, timers, settings
+                                   • runs the shared bot (or the streamer's own bot)
+                                   • moderates using the streamer's own permissions
+```
+
+- The bot account's login lives only on the server, never in the apps.
+- Moderation (deleting messages, timeouts, bans) uses the streamer's own permission, granted at login. The bot doesn't have to be a moderator for that. Making it a mod (`/mod chatpilotbot`) only lets it reply faster.
+
+## Features
 
 | | |
 |---|---|
-| **Custom commands** | `!hello`, `!socials`… with variables: `{user}` `{touser}` `{args}` `{arg1}` `{count}` `{random:1-100}` `{pick:a\|b\|c}` `{randomchatter}` `{uptime}` `{game}` `{channel}`. Per-command permission level, global and per-user cooldowns, aliases. |
-| **Built-in commands** | `!commands`, `!addcom`/`!editcom`/`!delcom` (mods), `!quote`/`!addquote`/`!delquote`, `!roll`, `!8ball`, `!uptime`, `!game`, `!so` (shout-out), `!permit`. Each can be switched off. |
-| **Timers** | Scheduled messages that only post when chat is active. |
-| **Moderation** | Banned words (or `/regex/`), link filter with allow-list and `!permit`, caps, symbol spam, long messages. Delete, timeout or ban. Mods/VIPs exempt. |
+| **Custom commands** | `!hello`, `!socials` and so on, with variables: `{user}` `{touser}` `{args}` `{arg1}` `{count}` `{random:1-100}` `{pick:a\|b\|c}` `{randomchatter}` `{uptime}` `{game}` `{channel}`. Each command has a permission level, global and per-user cooldowns, and aliases. |
+| **Built-in commands** | `!commands`, `!addcom`/`!editcom`/`!delcom` (mods), `!quote`/`!addquote`/`!delquote`, `!roll`, `!8ball`, `!uptime`, `!game`, `!so` (shout-out), `!permit`. You can switch off each one. |
+| **Timers** | Scheduled messages. They only post when chat is active. |
+| **Moderation** | Banned words (or `/regex/`), a link filter with an allow-list and `!permit`, caps, symbol spam and long messages. The bot can delete, time out or ban. Mods and VIPs are exempt. |
 | **Alerts** | Chat messages for subs, resubs, gifted subs, gift bombs, raids, bits and first-time chatters. |
-| **Dashboard** | Live chat with one-click delete / timeout / ban, send as the bot, stats and a bot log. |
-| **Backup** | Export/import all settings as JSON to move between devices. |
-| **24/7 mode** | `headless/run.js` runs the bot on any server or Raspberry Pi with Node 22+. |
+| **Dashboard** | Live chat with one-click delete, timeout and ban. You can also send messages as the bot and see stats and a bot log. |
+| **Own bot account** | Settings → Bot account → *Use my own bot account*. Switch back to the shared bot at any time. |
 
-## One-time Twitch setup (5 minutes)
+---
 
-Twitch needs every bot to log in through an app you register (it's free):
+## Hosting the server (one time)
 
-1. Go to <https://dev.twitch.tv/console/apps> → **Register Your Application**.
-2. Name: anything (e.g. `ChatPilot-yourname`). Category: **Chat Bot**. Client type: **Public**.
-3. **OAuth Redirect URLs** – add all that you'll use:
-   - your website address, e.g. `https://yourname.github.io/chatpilot/` (exactly as it appears in the browser, with the trailing slash)
-   - `http://localhost:17563` (Windows app)
-   - `https://localhost` (Android app)
-   - `http://localhost:8080/` (testing the website on your PC)
-4. Copy the **Client ID**.
-5. In ChatPilot: **Settings → Twitch app (Client ID)** → paste it, then **Log in with Twitch**.
-6. Type your channel name, press **Start bot**.
-7. For moderation features, make the bot account a moderator: type `/mod botaccountname` in your chat.
-   (If the bot logs in as *your own* account, it already has broadcaster rights.)
+### 1. Create the shared bot's Twitch account
+Sign up for a new Twitch account, for example `ChatPilotBot`. Turn on two-factor authentication: Twitch requires it for some bot features.
 
-> Tip: create a second Twitch account (e.g. `YourNameBot`) for the bot so its messages don't come from you.
+### 2. Register a Twitch app
+1. Go to <https://dev.twitch.tv/console/apps> and choose **Register Your Application**.
+2. Fill in the form:
+   - **Name:** `ChatPilot` (it must be unique on Twitch; add something if it's taken)
+   - **OAuth Redirect URL:** `https://YOUR-SERVER/auth/callback`. Fill this in after step 3, once you know the address.
+   - **Category:** Chat Bot
+   - **Client type:** Confidential
+3. Copy the **Client ID**, then press **New Secret** and copy the **Client Secret**.
 
-**iPhone/iPad:** Twitch doesn't accept the iOS app's internal address as a login redirect, so log in on the website or Windows app, **Export settings**, and **Import settings** on the phone (or paste a token under the advanced section).
+### 3. Deploy (Railway, about $5/month)
+1. Go to <https://railway.com> and sign in with GitHub.
+2. Choose **New Project → Deploy from GitHub repo → chatpilot**. Railway finds the `Dockerfile` by itself.
+3. In the service, open **Settings → Networking → Generate Domain**. You get an address like `chatpilot-production.up.railway.app`.
+4. Add a **Volume** with mount path `/data`. Without it, logins and settings are lost on every deploy.
+5. Under **Variables**, add:
 
-## Running each version
+   | Variable | Value |
+   |---|---|
+   | `TWITCH_CLIENT_ID` | from step 2 |
+   | `TWITCH_CLIENT_SECRET` | from step 2 |
+   | `PUBLIC_URL` | `https://chatpilot-production.up.railway.app`, your domain from step 3.3 |
+   | `ADMIN_LOGINS` | your own Twitch username; separate several with commas |
 
-### Website
-- Try it locally: `npm install` then `npm run web` → <http://localhost:8080>
-- Host it anywhere that serves static files (GitHub Pages, Netlify, Cloudflare Pages…). Just upload the `web/` folder. The included GitHub workflow publishes it to GitHub Pages automatically.
-- It installs as an app from the browser menu (PWA).
+6. Go back to the Twitch app from step 2 and set its redirect URL to `https://chatpilot-production.up.railway.app/auth/callback`.
 
-### Windows (.exe)
-- `ChatPilot-1.0.0-portable.exe` runs without installing. Windows SmartScreen may warn because it isn't code-signed: **More info → Run anyway**.
-- Closing the window keeps the bot running in the system tray. Right-click the tray icon → **Quit** to stop it.
-- Build yourself: `npm install` then `npm run dist:win` (on Windows this also builds the installer `ChatPilot-1.0.0-setup.exe`).
-- Dev mode: `npm run desktop`.
+Any other host that runs Docker works the same way, for example Fly.io, a VPS or a home server. You need a public HTTPS address and a persistent `/data` folder.
 
-### Android
-- Built by the GitHub workflow as `ChatPilot-android.apk`. Copy it to the phone and open it (allow "install unknown apps").
-- Build yourself: install [Android Studio](https://developer.android.com/studio), then `npm install` and `npm run android` and press ▶ Run.
-- For the Google Play Store you need a Play developer account and a signed release build (Android Studio → Build → Generate Signed Bundle).
+### 4. Connect the shared bot
+1. Open your server address and log in with **your own** Twitch account. This must be a name listed in `ADMIN_LOGINS`.
+2. Go to **Settings → Admin: shared bot → Connect shared bot**.
+3. Twitch asks you to log in. Sign in as **ChatPilotBot**.
+   - Tip: do this in a private browser window, or log out of Twitch first, so Twitch doesn't sign you in as yourself automatically.
 
-### iOS
-- Needs a Mac with Xcode: `npm install` then `npm run ios`, pick your iPhone, press ▶ Run (a free Apple ID works for your own device; App Store/TestFlight needs the $99/yr Apple Developer Program).
-- The GitHub workflow builds an unsigned simulator build to prove it compiles; installing on a real iPhone always requires signing with your Apple account.
+That's it. Any streamer can now open the site, log in and press **Start bot**.
 
-### 24/7 on a server
+### 5. Point the apps at your server
+Put your address in `web/js/config.js`:
+```js
+window.CHATPILOT_SERVER = 'https://chatpilot-production.up.railway.app';
 ```
-npm run headless -- path/to/chatpilot-yourchannel.json
+Commit and push. GitHub then rebuilds the Windows, Android and iOS apps so they open your server. The GitHub Pages copy of the site also forwards there.
+
+---
+
+## The apps
+
+The latest builds are on the [Releases page](../../releases/latest):
+- **Windows:** `ChatPilot-*-setup.exe` (installer) or `ChatPilot-*-portable.exe` (runs without installing). Windows SmartScreen may warn because the app isn't code-signed; choose **More info → Run anyway**.
+- **Android:** `ChatPilot-android.apk`. Open it on the phone and allow "install unknown apps". Putting the app on Google Play needs a Play developer account and a signed build: in Android Studio, choose **Build → Generate Signed Bundle**.
+- **iOS:** this needs a Mac with Xcode. Run `npm install`, then `npm run ios`, pick your iPhone and press ▶. A free Apple ID works for your own device. The App Store and TestFlight need the Apple Developer Program ($99/year).
+
+## Development
+
 ```
-Export the JSON from the app first. Add `SHOW_CHAT=1` to print chat. Use `pm2`, `systemd` or Docker to keep it running.
+npm install
+cp .env.example .env    # fill in your Twitch app; add http://localhost:3000/auth/callback as a redirect URL
+npm run dev             # http://localhost:3000
+npm test                # automated tests with a simulated Twitch
+npm run desktop         # Windows app in dev mode
+```
+
+```
+server/              the ChatPilot server (no npm dependencies)
+  index.js           web server, Twitch login, API for the dashboard
+  manager.js         one bot per channel; streams chat and logs to dashboards
+  twitch.js          Twitch OAuth and automatic token refresh
+  store.js           JSON-file storage in DATA_DIR
+web/                 the dashboard plus the bot engine (shared by server and apps)
+  js/bot.js          commands, timers, moderation, alerts
+  js/irc.js          Twitch chat connection (rate limits, reconnects)
+  js/helix.js        Twitch API calls
+desktop/             Windows app (Electron)
+android/, ios/       phone apps (Capacitor)
+Dockerfile           server container
+.github/workflows/   tests, builds and releases on every push
+```
 
 ## Good to know
-- **The bot runs where the app is open.** The website and phone apps only work while open (phones pause apps in the background). For an always-on bot, use the Windows app (tray) or the headless runner.
-- Run only **one** copy at a time per channel or every reply is sent twice.
-- Twitch login tokens last about 60 days. The bot warns you a week before; just log in again.
-- Exported settings files contain the login token – don't share them.
-- Settings are stored locally on each device (browser storage). Nothing is sent anywhere except to Twitch.
-
-## Project layout
-```
-web/                 the app (HTML/CSS/JS, no build step) – used by every platform
-  js/irc.js          Twitch chat connection (IRC over WebSocket, rate limiting, reconnect)
-  js/helix.js        Twitch API calls (moderation, stream info, login URL)
-  js/bot.js          the bot engine (commands, timers, moderation, alerts)
-  js/app.js          the dashboard UI
-desktop/             Windows app (Electron): window, tray, Twitch login popup
-android/, ios/       native projects (Capacitor)
-headless/            24/7 runner + local web server
-tests/               automated tests (npm test)
-.github/workflows/   builds the website, .exe, .apk and iOS on every push
-```
+- Twitch allows about 20 bot logins every 10 seconds, so the server starts channels in batches. That is plenty for hundreds of channels. For thousands of channels, the shared bot should move to a single shared connection or to Twitch EventSub.
+- Each channel's data is a JSON file in `/data/channels/`. To back up, copy the `/data` folder.
+- If a streamer's Twitch login expires or is revoked, the dashboard asks them to log in again.
 
 ChatPilot is not affiliated with or endorsed by Twitch.

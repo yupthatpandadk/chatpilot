@@ -1,26 +1,13 @@
 /*
- * ChatPilot – dashboard UI. Shared by the website, the Windows app (Electron)
- * and the Android/iOS apps (Capacitor).
+ * ChatPilot – dashboard UI. The website, the Windows app and the Android/iOS apps all show this
+ * page, served by the ChatPilot server, which runs the bot in your channel 24/7.
  */
 (function () {
   'use strict';
 
-  const { BotEngine, mergeConfig, defaultConfig, uid } = window.ChatPilotBot;
-  const { validateToken, authorizeUrl } = window.ChatPilotHelix;
-
-  const STORE_KEY = 'chatpilot.config';
-  const VERSION = '1.0.0';
-  const DESKTOP_REDIRECT = 'http://localhost:17563';
-
-  // ---------- platform ----------
-  const isDesktop = !!(window.desktop && window.desktop.isDesktop);
-  const cap = window.Capacitor;
-  const isNative = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
-  const nativePlatform = isNative ? cap.getPlatform() : '';
-  const platformName = isDesktop ? 'Windows app' : nativePlatform === 'android' ? 'Android app' : nativePlatform === 'ios' ? 'iOS app' : 'Web';
-  // OAuth redirect: web and Android (served from https://localhost) can redirect back to themselves.
-  const canRedirectLogin = !isDesktop && /^https?:$/.test(location.protocol);
-  const webRedirect = location.origin + location.pathname.replace(/index\.html$/, '');
+  const { mergeConfig, defaultConfig, uid } = window.ChatPilotBot;
+  const { Emitter } = window.ChatPilotIRC;
+  const VERSION = '2.0.0';
 
   // ---------- helpers ----------
   const $ = (s, el) => (el || document).querySelector(s);
@@ -36,14 +23,84 @@
     toast._t = setTimeout(() => { t.hidden = true; }, ms || 2800);
   }
 
-  function loadConfig() {
-    try { return mergeConfig(JSON.parse(localStorage.getItem(STORE_KEY) || 'null')); } catch (e) { return defaultConfig(); }
+  async function api(method, path, body) {
+    const res = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: Object.assign({ 'X-ChatPilot': '1' }, body ? { 'Content-Type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* not JSON */ }
+    if (!res.ok || !data) {
+      const err = new Error((data && data.error) || 'Server error (' + res.status + ')');
+      err.status = res.status;
+      err.notServer = !data;
+      throw err;
+    }
+    return data;
   }
-  function persist(cfg) { localStorage.setItem(STORE_KEY, JSON.stringify(cfg || engine.config)); }
 
-  const engine = new BotEngine(loadConfig(), { save: (c) => persist(c) });
-  const cfg = () => engine.config;
-  const save = () => persist();
+  // ---------- find the server ----------
+  const platformName = window.desktop ? 'Windows app' : (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) ? 'Phone app' : 'Web';
+  const serverUrl = (localStorage.getItem('chatpilot.server') || window.CHATPILOT_SERVER || '').replace(/\/+$/, '');
+  if (serverUrl && location.origin !== serverUrl) {
+    location.replace(serverUrl + '/' + location.hash);
+    return;
+  }
+
+  function showGate(html) {
+    $('#gateBody').innerHTML = html;
+    $('#gate').hidden = false;
+  }
+
+  function askForServer(msg) {
+    showGate((msg ? '<p class="muted small">' + esc(msg) + '</p>' : '') +
+      '<label style="width:100%">ChatPilot server address<input id="srvInput" type="text" placeholder="https://your-chatpilot-server" value="' + esc(serverUrl) + '" autocapitalize="off"></label>' +
+      '<button class="btn primary" id="srvGo">Connect</button>');
+    $('#srvGo').onclick = () => {
+      let v = $('#srvInput').value.trim().replace(/\/+$/, '');
+      if (!v) return;
+      if (!/^https?:\/\//.test(v)) v = 'https://' + v;
+      localStorage.setItem('chatpilot.server', v);
+      location.href = v + '/';
+    };
+  }
+
+  // ---------- remote bot (lives on the server) ----------
+  const remote = new Emitter();
+  remote.config = defaultConfig();
+  remote.running = false;
+  remote.me = null;
+  const cfg = () => remote.config;
+  let saveTimer = null;
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      api('PUT', '/api/config', remote.config).catch((e) => toast('Could not save: ' + e.message, 5000));
+    }, 600);
+  }
+
+  let es = null;
+  function connectEvents() {
+    if (es) es.close();
+    es = new EventSource('/api/events');
+    const on = (name, fn) => es.addEventListener(name, (ev) => { try { fn(JSON.parse(ev.data)); } catch (e) { console.error(e); } });
+    on('snapshot', (snap) => {
+      chatLog.innerHTML = '';
+      if (!snap.chat.length) chatLog.innerHTML = '<div class="empty">' + (remote.running ? 'Waiting for chat messages…' : 'Start the bot to see your chat here.') + '</div>';
+      for (const item of snap.chat) remote.emit(item.type, item.data);
+      botLog.innerHTML = '';
+      for (const l of snap.logs) remote.emit('log', l);
+      remote.emit('stats', snap.stats);
+      remote.emit('state', snap.state);
+    });
+    ['message', 'usernotice', 'clearmsg', 'clearchat', 'log', 'stats'].forEach((n) => on(n, (d) => remote.emit(n, d)));
+    on('moderated', (d) => remote.emit('moderated', d));
+    on('state', (d) => remote.emit('state', d.state, d.detail));
+    on('config', (c) => { remote.config = mergeConfig(c); renderCommands(); renderQuotes(); });
+    es.onerror = () => { if (es.readyState === 2) setTimeout(connectEvents, 5000); };
+  }
 
   // ---------- tabs ----------
   $$('.nav-btn').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -65,33 +122,32 @@
     dot.className = 'dot ' + cls;
     $('#statusText').textContent = label;
     $('#statusText').title = detail || '';
-    startBtn.textContent = engine.running ? 'Stop bot' : 'Start bot';
-    startBtn.classList.toggle('primary', !engine.running);
+    startBtn.textContent = remote.running ? 'Stop bot' : 'Start bot';
+    startBtn.classList.toggle('primary', !remote.running);
   }
   function updateChannelLabel() {
-    const a = cfg().account;
-    $('#channelLabel').textContent = a.channel ? '#' + a.channel + (a.username ? '  ·  as ' + a.username : '') : 'No channel set';
+    const me = remote.me;
+    if (!me) return;
+    $('#channelLabel').textContent = '#' + me.login + (me.bot.login ? '  ·  bot: ' + me.bot.login : '');
   }
 
   startBtn.addEventListener('click', async () => {
-    if (engine.running) { engine.stop(); setStatus('disconnected'); return; }
-    if (!cfg().account.channel) { toast('Set the channel to join first.'); showTab('settings'); $('#setChannel').focus(); return; }
+    const enable = !remote.running;
     startBtn.disabled = true;
     try {
-      await engine.start();
-      save();
-      updateChannelLabel();
-      renderLogin();
+      await api('POST', '/api/bot', { enabled: enable });
+      remote.running = enable;
+      if (remote.me) remote.me.enabled = enable;
+      toast(enable ? 'Bot is joining your chat. It keeps running even when you close this app.' : 'Bot stopped.', 4000);
     } catch (e) {
-      toast(e.message, 5000);
-      setStatus('error', e.message);
+      toast(e.message, 6000);
     } finally {
       startBtn.disabled = false;
-      setStatus(engine.chat ? engine.chat.state : 'disconnected');
+      startBtn.textContent = remote.running ? 'Stop bot' : 'Start bot';
+      startBtn.classList.toggle('primary', !remote.running);
     }
   });
-
-  engine.on('state', (s, d) => setStatus(s, d));
+  remote.on('state', (s, d) => setStatus(s, d));
 
   // ---------- chat view ----------
   const chatLog = $('#chatLog');
@@ -101,13 +157,14 @@
   function scrollChat(force) {
     if (force || $('#autoScroll').checked) chatLog.scrollTop = chatLog.scrollHeight;
   }
-  function addChatLine(html, cls, id, login) {
+  function addChatLine(html, cls, id, login, userId) {
     const empty = $('.empty', chatLog);
     if (empty) empty.remove();
     const div = document.createElement('div');
     div.className = 'chat-line ' + (cls || '');
     if (id) div.dataset.id = id;
     if (login) div.dataset.login = login;
+    if (userId) div.dataset.uid = userId;
     div.innerHTML = html;
     chatLog.appendChild(div);
     while (chatLog.children.length > MAX_LINES) chatLog.firstChild.remove();
@@ -121,77 +178,68 @@
     if (m.isSub) h += '<span class="badge b-sub">SUB</span>';
     return h;
   }
-  engine.on('message', (m) => {
+  remote.on('message', (m) => {
     const color = m.color || '#b98bff';
-    const tools = !m.self && engine.helix
+    const tools = !m.self && !m.isBroadcaster
       ? '<span class="mod-tools"><button title="Delete message" data-act="delete">🗑️</button><button title="Timeout 10 minutes" data-act="timeout">⏳</button><button title="Ban" data-act="ban">🚫</button></span>'
       : '';
     addChatLine(
       tools + '<span class="time">' + time(m.ts) + '</span>' + badgeHtml(m) +
       '<span class="name" style="color:' + esc(color) + '">' + esc(m.displayName) + '</span>' +
       (m.isAction ? ' ' : ': ') + '<span class="text">' + esc(m.text) + '</span>',
-      (m.self ? 'self ' : '') + (m.isAction ? 'action' : ''), m.id, m.login
+      (m.self ? 'self ' : '') + (m.isAction ? 'action' : ''), m.id, m.login, m.userId
     );
-    if (m.userId) userIds[m.login] = m.userId;
   });
-  const userIds = {};
-  engine.on('usernotice', (n) => {
+  remote.on('usernotice', (n) => {
     addChatLine('<span class="time">' + time(Date.now()) + '</span>' + esc(n.systemMsg || n.type) + (n.text ? ' — ' + esc(n.text) : ''), 'notice');
   });
-  engine.on('clearmsg', (c) => { const el = $('.chat-line[data-id="' + CSS.escape(c.id) + '"]', chatLog); if (el) el.classList.add('deleted'); });
-  engine.on('clearchat', (c) => {
+  remote.on('clearmsg', (c) => { const el = $('.chat-line[data-id="' + CSS.escape(c.id) + '"]', chatLog); if (el) el.classList.add('deleted'); });
+  remote.on('clearchat', (c) => {
     if (!c.login) { addChatLine('Chat was cleared by a moderator.', 'notice'); return; }
     $$('.chat-line[data-login="' + CSS.escape(c.login) + '"]', chatLog).forEach((el) => el.classList.add('deleted'));
   });
-  engine.on('moderated', (e) => { const el = $('.chat-line[data-id="' + CSS.escape(e.msg.id) + '"]', chatLog); if (el) el.classList.add('deleted'); });
+  remote.on('moderated', (e) => { const el = $('.chat-line[data-id="' + CSS.escape(e.id) + '"]', chatLog); if (el) el.classList.add('deleted'); });
 
   chatLog.addEventListener('click', async (ev) => {
     const btn = ev.target.closest('button[data-act]');
     if (!btn) return;
     const line = btn.closest('.chat-line');
     const login = line.dataset.login;
-    const userId = userIds[login];
-    if (!engine.helix || !engine.self || !engine.broadcasterId) { toast('Log in with a moderator account to do this.'); return; }
+    const act = btn.dataset.act;
+    if (act === 'ban' && !confirm('Ban ' + login + ' from your channel?')) return;
     try {
-      const act = btn.dataset.act;
-      if (act === 'delete') await engine.helix.deleteMessage(engine.broadcasterId, engine.self.user_id, line.dataset.id);
-      if (act === 'timeout') await engine.helix.ban(engine.broadcasterId, engine.self.user_id, userId, 600, 'Timed out from ChatPilot');
-      if (act === 'ban') {
-        if (!confirm('Ban ' + login + ' from the channel?')) return;
-        await engine.helix.ban(engine.broadcasterId, engine.self.user_id, userId, 0, 'Banned from ChatPilot');
-      }
+      await api('POST', '/api/mod', { action: act, msgId: line.dataset.id, userId: line.dataset.uid });
       toast(act === 'delete' ? 'Message deleted' : act === 'timeout' ? login + ' timed out for 10 minutes' : login + ' banned');
     } catch (e) { toast(e.message, 5000); }
   });
 
-  $('#sendForm').addEventListener('submit', (e) => {
+  $('#sendForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = $('#sendInput');
-    if (!engine.running) { toast('Start the bot first.'); return; }
     if (!input.value.trim()) return;
-    engine.say(input.value);
+    if (!remote.running) { toast('Start the bot first.'); return; }
+    const text = input.value;
     input.value = '';
+    try { await api('POST', '/api/say', { text }); } catch (err) { toast(err.message); input.value = text; }
   });
 
   // ---------- stats & log ----------
-  engine.on('stats', (s) => {
+  remote.on('stats', (s) => {
     $('#stMessages').textContent = s.messages;
-    $('#stChatters').textContent = s.chatters.size;
+    $('#stChatters').textContent = s.chatters;
     $('#stCommands').textContent = s.commands;
     $('#stMod').textContent = s.modActions;
   });
   const botLog = $('#botLog');
-  function addLog(l) {
+  remote.on('log', (l) => {
     const div = document.createElement('div');
     div.className = 'log-line ' + l.level;
     div.innerHTML = '<span class="time">' + time(l.ts) + '</span>' + esc(l.text);
     botLog.appendChild(div);
     while (botLog.children.length > 300) botLog.firstChild.remove();
     botLog.scrollTop = botLog.scrollHeight;
-  }
-  engine.on('log', addLog);
+  });
   $('#clearLog').addEventListener('click', () => { botLog.innerHTML = ''; });
-  engine.on('configChanged', () => { renderCommands(); renderQuotes(); });
 
   // ---------- modal ----------
   function openModal(title, bodyHtml, onSave, okLabel) {
@@ -419,118 +467,73 @@
     openModal('Add quote', '<label>Quote<textarea id="fQuote" maxlength="400"></textarea></label><label>Game / context (optional)<input id="fGame" type="text"></label>', (body) => {
       const text = $('#fQuote', body).value.trim();
       if (!text) return false;
-      cfg().quotes.push({ id: uid(), text, game: $('#fGame', body).value.trim(), by: cfg().account.username || '', date: new Date().toISOString().slice(0, 10) });
+      cfg().quotes.push({ id: uid(), text, game: $('#fGame', body).value.trim(), by: remote.me ? remote.me.displayName : '', date: new Date().toISOString().slice(0, 10) });
       save(); renderQuotes();
     });
   });
 
-  // ---------- settings / login ----------
+  // ---------- settings: account & bot ----------
   function renderSettings() {
     const c = cfg();
-    $('#setChannel').value = c.account.channel;
-    $('#setUsername').value = c.account.username;
-    $('#setClientId').value = c.account.clientId;
-    $('#setToken').value = '';
+    const me = remote.me;
     $('#setPrefix').value = c.general.prefix;
     $('#setJoinMsg').value = c.general.joinMessage;
     $('#setReplies').checked = !!c.general.useReplies;
-    const hints = [canRedirectLogin && !isNative ? webRedirect : null, DESKTOP_REDIRECT, 'https://localhost'].filter(Boolean);
-    $('#redirectHint').textContent = Array.from(new Set(hints)).join('  and  ');
     $('#appVersion').textContent = VERSION;
     $('#platformLabel').textContent = platformName;
-    renderLogin();
+    if (!me) return;
+    $('#accountBox').innerHTML =
+      (me.avatar ? '<img class="avatar" src="' + esc(me.avatar) + '" alt="">' : '') +
+      '<span>Logged in as <span class="who">' + esc(me.displayName) + '</span></span>' +
+      '<button class="btn small" data-a="switch">Switch account</button><button class="btn small danger" data-a="logout">Log out</button>';
+    const b = me.bot;
+    let bot = '';
+    if (b.mode === 'own') {
+      bot = '<span>Your own bot: <span class="who">' + esc(b.login) + '</span>' + (b.ownInvalid ? ' <span class="pill" style="color:var(--err)">needs login</span>' : '') + '</span>' +
+        '<button class="btn small" data-a="own">Reconnect / change</button>' +
+        (b.sharedLogin ? '<button class="btn small" data-a="shared">Use shared bot (' + esc(b.sharedLogin) + ')</button>' : '');
+    } else {
+      bot = (b.sharedReady
+        ? '<span>Using the shared bot <span class="who">' + esc(b.sharedLogin) + '</span></span>'
+        : '<span class="muted">The shared bot isn\'t set up yet. Connect your own bot account, or ask the admin.</span>') +
+        '<button class="btn twitch" data-a="own">Use my own bot account</button>';
+    }
+    $('#botBox').innerHTML = bot;
+    $('#modHint').textContent = '/mod ' + (b.login || 'botname');
+    $('#adminCard').hidden = !me.isAdmin;
+    if (me.isAdmin) {
+      $('#adminBox').innerHTML = '<span>Shared bot: <span class="who">' + esc(b.sharedLogin || 'not set') + '</span>' +
+        (b.sharedLogin && !b.sharedReady ? ' <span class="pill" style="color:var(--err)">needs login</span>' : '') + '</span>' +
+        '<button class="btn twitch" data-a="setShared">' + (b.sharedLogin ? 'Replace shared bot' : 'Connect shared bot') + '</button>';
+    }
     updateChannelLabel();
   }
 
-  function renderLogin() {
-    const a = cfg().account;
-    const box = $('#loginBox');
-    const canLogin = isDesktop || canRedirectLogin;
-    let html = '';
-    if (a.token) {
-      html += '<span>Logged in as <span class="who">' + esc(a.username || '?') + '</span></span>' +
-        '<button class="btn small" id="checkLogin">Check login</button><button class="btn small danger" id="logoutBtn">Log out</button>';
-    } else {
-      html += '<span class="muted">Not logged in.</span>';
-    }
-    if (canLogin) html += '<button class="btn twitch" id="loginBtn">' + (a.token ? 'Switch account' : 'Log in with Twitch') + '</button>';
-    else html += '<span class="muted small">On iPhone/iPad, paste a token under the advanced section below (or import settings exported from the website).</span>';
-    box.innerHTML = html;
-  }
-
-  $('#loginBox').addEventListener('click', async (e) => {
-    const id = e.target.id;
-    if (id === 'logoutBtn') {
-      if (engine.running) engine.stop();
-      Object.assign(cfg().account, { token: '', username: '' });
-      save(); renderSettings(); toast('Logged out');
-    } else if (id === 'checkLogin') {
-      try {
-        const info = await validateToken(cfg().account.token);
-        toast('OK: ' + info.login + ' · expires in ' + Math.round(info.expires_in / 86400) + ' days', 4000);
-      } catch (err) { toast(err.message, 5000); }
-    } else if (id === 'loginBtn') {
-      startLogin();
+  document.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-a]');
+    if (!a) return;
+    switch (a.dataset.a) {
+      case 'logout':
+        await api('POST', '/api/logout').catch(() => {});
+        location.reload();
+        break;
+      case 'switch': location.href = '/auth/login?switch=1'; break;
+      case 'own':
+        if (!confirm('Twitch will ask you to log in. Sign in with the bot account (not your main account).\n\nTip: use a private window or log out of Twitch first if it signs you in automatically.')) return;
+        location.href = '/auth/bot?kind=own';
+        break;
+      case 'setShared':
+        if (!confirm('Sign in to Twitch as the SHARED bot account on the next screen.')) return;
+        location.href = '/auth/bot?kind=shared';
+        break;
+      case 'shared':
+        try { const r = await api('POST', '/api/bot/use-shared'); remote.me.bot = r.bot; renderSettings(); toast('Switched to the shared bot'); } catch (err) { toast(err.message); }
+        break;
+      default: break;
     }
   });
 
-  async function startLogin() {
-    const clientId = cfg().account.clientId.trim();
-    if (!clientId) {
-      $('details.advanced').open = true;
-      $('#setClientId').focus();
-      toast('Add your Twitch app Client ID first (see the instructions below).', 5000);
-      return;
-    }
-    if (isDesktop) {
-      try {
-        const token = await window.desktop.login(authorizeUrl(clientId, DESKTOP_REDIRECT, 'desktop'), DESKTOP_REDIRECT);
-        if (token) await acceptToken(token);
-      } catch (err) { toast('Login failed: ' + err.message, 5000); }
-      return;
-    }
-    const state = uid() + uid();
-    sessionStorage.setItem('chatpilot.oauthState', state);
-    location.href = authorizeUrl(clientId, isNative ? 'https://localhost' : webRedirect, state);
-  }
-
-  async function acceptToken(token) {
-    token = String(token).replace(/^oauth:/i, '').trim();
-    const info = await validateToken(token);
-    Object.assign(cfg().account, { token, username: info.login });
-    if (!cfg().account.clientId) cfg().account.clientId = info.client_id;
-    if (!cfg().account.channel) cfg().account.channel = info.login;
-    save(); renderSettings();
-    toast('Logged in as ' + info.login);
-  }
-
-  // Handle a redirect back from Twitch login (web + Android).
-  (async function handleRedirect() {
-    if (!location.hash || location.hash.indexOf('access_token=') === -1) {
-      if (/error=/.test(location.hash)) {
-        const p = new URLSearchParams(location.hash.slice(1));
-        toast('Twitch login cancelled: ' + (p.get('error_description') || p.get('error')), 5000);
-        history.replaceState(null, '', location.pathname + location.search);
-      }
-      return;
-    }
-    const p = new URLSearchParams(location.hash.slice(1));
-    history.replaceState(null, '', location.pathname + location.search);
-    const expected = sessionStorage.getItem('chatpilot.oauthState');
-    sessionStorage.removeItem('chatpilot.oauthState');
-    if (expected && p.get('state') !== expected) { toast('Login check failed, please try again.'); return; }
-    try { await acceptToken(p.get('access_token')); showTab('settings'); } catch (err) { toast(err.message, 5000); }
-  })();
-
-  $('#saveToken').addEventListener('click', async () => {
-    const t = $('#setToken').value.trim();
-    if (!t) { toast('Paste a token first.'); return; }
-    try { await acceptToken(t); } catch (err) { toast(err.message, 5000); }
-  });
-
-  const bindText = (sel, fn) => $(sel).addEventListener('change', (e) => { fn(e.target.value.trim()); save(); updateChannelLabel(); });
-  bindText('#setChannel', (v) => { cfg().account.channel = v.toLowerCase().replace(/^#|^https?:\/\/(www\.)?twitch\.tv\//g, '').split(/[/?]/)[0]; $('#setChannel').value = cfg().account.channel; });
-  bindText('#setClientId', (v) => { cfg().account.clientId = v; });
+  const bindText = (sel, fn) => $(sel).addEventListener('change', (e) => { fn(e.target.value.trim()); save(); });
   bindText('#setPrefix', (v) => { cfg().general.prefix = v || '!'; renderCommands(); });
   bindText('#setJoinMsg', (v) => { cfg().general.joinMessage = v; });
   $('#setReplies').addEventListener('change', (e) => { cfg().general.useReplies = e.target.checked; save(); });
@@ -538,12 +541,7 @@
   // ---------- backup ----------
   $('#exportBtn').addEventListener('click', async () => {
     const json = JSON.stringify(cfg(), null, 2);
-    const name = 'chatpilot-' + (cfg().account.channel || 'settings') + '.json';
-    if (isDesktop && window.desktop.saveFile) { await window.desktop.saveFile(name, json); return; }
-    if (isNative && navigator.share && navigator.canShare) {
-      const file = new File([json], name, { type: 'application/json' });
-      if (navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); return; } catch (e) { /* fall through */ } }
-    }
+    const name = 'chatpilot-' + (remote.me ? remote.me.login : 'settings') + '.json';
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     a.download = name;
@@ -555,32 +553,45 @@
     if (!f) return;
     try {
       const data = JSON.parse(await f.text());
-      if (engine.running) engine.stop();
-      engine.setConfig(data);
+      delete data.account;
+      remote.config = mergeConfig(data);
       save(); renderAll(); toast('Settings imported');
     } catch (err) { toast('That file is not a ChatPilot backup.'); }
     e.target.value = '';
   });
   $('#resetBtn').addEventListener('click', () => {
-    if (!confirm('Delete all commands, timers, quotes and your login on this device?')) return;
-    if (engine.running) engine.stop();
-    engine.setConfig(defaultConfig());
+    if (!confirm('Delete all commands, timers, quotes and settings for your channel?')) return;
+    remote.config = defaultConfig();
     save(); renderAll(); toast('Reset done');
   });
 
   // ---------- init ----------
   function renderAll() { renderCommands(); renderTimers(); renderModeration(); renderEvents(); renderQuotes(); renderSettings(); }
-  renderAll();
-  setStatus('disconnected');
-  if (!cfg().account.channel || !cfg().account.token) showTab('settings');
 
-  // PWA offline support on the website only.
-  if ('serviceWorker' in navigator && location.protocol === 'https:' && !isNative) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  async function boot() {
+    let me;
+    try {
+      me = await api('GET', '/api/me');
+    } catch (e) {
+      if (e.status === 401) {
+        showGate('<a class="btn twitch" href="/auth/login">Log in with Twitch</a>' +
+          '<p class="muted small">Log in with the Twitch account of the channel you stream on. The ChatPilot bot then joins your chat.</p>' +
+          (location.hash === '#login-cancelled' ? '<p class="small" style="color:var(--warn)">Login was cancelled.</p>' : ''));
+        return;
+      }
+      askForServer(e.notServer ? 'This page needs a ChatPilot server.' : e.message);
+      return;
+    }
+    remote.me = me;
+    remote.running = me.enabled;
+    remote.config = mergeConfig(await api('GET', '/api/config'));
+    renderAll();
+    setStatus(me.state);
+    connectEvents();
+    if (me.loginInvalid) toast('Your Twitch login expired. Use "Switch account" in Settings to log in again.', 8000);
+    if (location.hash === '#settings') { showTab('settings'); history.replaceState(null, '', location.pathname); }
+    else if (!me.enabled) showTab('settings');
   }
-  // Keep the bot alive between restarts of the desktop app if it was running.
-  window.addEventListener('beforeunload', () => { localStorage.setItem('chatpilot.wasRunning', engine.running ? '1' : '0'); });
-  if (localStorage.getItem('chatpilot.wasRunning') === '1' && cfg().account.token && cfg().account.channel && (isDesktop || isNative)) {
-    setTimeout(() => startBtn.click(), 300);
-  }
+  setStatus('disconnected');
+  boot();
 })();

@@ -102,22 +102,19 @@
       <section class="tab" id="tab-settings">
         <div class="section-head"><div><h1>Settings</h1></div></div>
         <div class="card">
-          <h2>Twitch account</h2>
-          <p class="muted">The bot talks as this account. Use your own account or make a separate one for the bot.</p>
-          <div class="form-grid">
-            <label>Channel to join<input id="setChannel" type="text" placeholder="your channel name" autocomplete="off" autocapitalize="off"></label>
-            <label>Bot account<input id="setUsername" type="text" placeholder="filled in after login" autocomplete="off" autocapitalize="off" readonly></label>
-          </div>
-          <div id="loginBox" class="login-box"></div>
-          <details class="advanced">
-            <summary>Twitch app (Client ID) and manual token</summary>
-            <p class="muted small">To use the “Log in with Twitch” button, register a free app at <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> and add these OAuth Redirect URLs: <code id="redirectHint"></code>. Then paste its Client ID here.</p>
-            <div class="form-grid">
-              <label>Client ID<input id="setClientId" type="text" autocomplete="off" autocapitalize="off"></label>
-              <label>OAuth token (paste)<input id="setToken" type="password" placeholder="oauth:…" autocomplete="off"></label>
-            </div>
-            <button class="btn" id="saveToken">Use pasted token</button>
-          </details>
+          <h2>Your channel</h2>
+          <div id="accountBox" class="login-box"></div>
+        </div>
+        <div class="card">
+          <h2>Bot account</h2>
+          <p class="muted">By default the shared ChatPilot bot joins your chat. You can connect your own bot account instead, so replies come from a name you choose.</p>
+          <div id="botBox" class="login-box"></div>
+          <p class="muted small" style="margin-top:10px">Tip: type <code id="modHint">/mod botname</code> in your Twitch chat so the bot can reply faster. Moderation works either way.</p>
+        </div>
+        <div class="card" id="adminCard" hidden>
+          <h2>Admin: shared bot</h2>
+          <p class="muted">The account every channel uses unless they connect their own. Log out of Twitch in this browser first, or use a private window, so you can sign in as the bot account.</p>
+          <div id="adminBox" class="login-box"></div>
         </div>
         <div class="card">
           <h2>General</h2>
@@ -129,7 +126,7 @@
         </div>
         <div class="card">
           <h2>Backup</h2>
-          <p class="muted">Move your bot setup between the website, Windows app and phone, or run it 24/7 on a server with the headless runner. Exported files contain your login token – keep them private.</p>
+          <p class="muted">Save a copy of your commands, timers, quotes and settings, or copy them to another channel.</p>
           <div class="row">
             <button class="btn" id="exportBtn">Export settings</button>
             <label class="btn">Import settings<input type="file" id="importFile" accept="application/json,.json" hidden></label>
@@ -139,6 +136,15 @@
         <p class="muted small center">ChatPilot v<span id="appVersion">1.0.0</span> · <span id="platformLabel"></span> · Not affiliated with Twitch.</p>
       </section>
     </main>
+  </div>
+
+  <div id="gate" class="gate" hidden>
+    <div class="gate-box">
+      <img src="icons/icon.svg" alt="" width="72" height="72">
+      <h1>ChatPilot</h1>
+      <p class="muted">A chat bot for your Twitch channel: commands, timers, moderation and alerts.</p>
+      <div id="gateBody"></div>
+    </div>
   </div>
 
   <div id="modal" class="modal" hidden>
@@ -153,6 +159,7 @@
   </div>
   <div id="toast" class="toast" hidden></div>
 
+  <script src="js/config.js"></script>
   <script src="js/irc.js"></script>
   <script src="js/helix.js"></script>
   <script src="js/bot.js"></script>
