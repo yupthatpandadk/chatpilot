@@ -20,6 +20,7 @@
       <button class="nav-btn" data-tab="timers"><span class="ic">⏱️</span><span>Timers</span></button>
       <button class="nav-btn" data-tab="moderation"><span class="ic">🛡️</span><span>Mod</span></button>
       <button class="nav-btn" data-tab="events"><span class="ic">🎉</span><span>Alerts</span></button>
+      <button class="nav-btn" data-tab="market"><span class="ic">🛍️</span><span>Market</span></button>
       <button class="nav-btn" data-tab="quotes"><span class="ic">📜</span><span>Quotes</span></button>
       <button class="nav-btn" data-tab="settings"><span class="ic">⚙️</span><span>Settings</span></button>
     </nav>
@@ -87,6 +88,21 @@
       <section class="tab" id="tab-events">
         <div class="section-head"><div><h1>Alerts</h1><p class="muted">Chat messages the bot posts when something happens on stream.</p></div></div>
         <div id="eventForm" class="list"></div>
+      </section>
+
+      <!-- MARKETPLACE -->
+      <section class="tab" id="tab-market">
+        <div class="section-head">
+          <div><h1>Marketplace</h1><p class="muted">Add features and ready-made content to your bot with one click. Everything is free.</p></div>
+          <input id="marketSearch" type="text" placeholder="Search…" style="max-width:240px">
+        </div>
+        <div class="chips" id="marketTabs">
+          <button class="chip active" data-kind="modules">🧩 Modules</button>
+          <button class="chip" data-kind="packs">📦 Content packs</button>
+          <button class="chip" data-kind="installed">✅ Installed</button>
+        </div>
+        <div class="chips" id="marketCats"></div>
+        <div id="marketGrid" class="market-grid"><div class="empty">Loading…</div></div>
       </section>
 
       <!-- QUOTES -->
@@ -162,6 +178,7 @@
   <script src="js/config.js"></script>
   <script src="js/irc.js"></script>
   <script src="js/helix.js"></script>
+  <script src="js/modules.js"></script>
   <script src="js/bot.js"></script>
   <script src="js/app.js"></script>
 </body>

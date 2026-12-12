@@ -98,7 +98,7 @@
     ['message', 'usernotice', 'clearmsg', 'clearchat', 'log', 'stats'].forEach((n) => on(n, (d) => remote.emit(n, d)));
     on('moderated', (d) => remote.emit('moderated', d));
     on('state', (d) => remote.emit('state', d.state, d.detail));
-    on('config', (c) => { remote.config = mergeConfig(c); renderCommands(); renderQuotes(); });
+    on('config', (c) => { remote.config = mergeConfig(c); renderCommands(); renderQuotes(); renderMarket(); });
     es.onerror = () => { if (es.readyState === 2) setTimeout(connectEvents, 5000); };
   }
 
@@ -471,6 +471,111 @@
       save(); renderQuotes();
     });
   });
+
+  // ---------- marketplace ----------
+  let market = null;
+  let marketKind = 'modules';
+  let marketCat = '';
+  async function loadMarket() {
+    if (!market) {
+      try { market = await api('GET', '/api/marketplace'); } catch (e) { $('#marketGrid').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; return; }
+    }
+    renderMarket();
+  }
+  const modOn = (id) => !!(cfg().modules[id] && cfg().modules[id].enabled);
+  const packOn = (id) => cfg().packs.some((p) => p.id === id);
+
+  function renderMarket() {
+    if (!market) return;
+    const q = $('#marketSearch').value.trim().toLowerCase();
+    let items = [];
+    if (marketKind !== 'packs') items = items.concat(market.modules.map((m) => Object.assign({ kind: 'module', on: modOn(m.id) }, m)));
+    if (marketKind !== 'modules') items = items.concat(market.packs.map((p) => Object.assign({ kind: 'pack', on: packOn(p.id) }, p)));
+    if (marketKind === 'installed') items = items.filter((i) => i.on);
+    const cats = Array.from(new Set(items.map((i) => i.category)));
+    $('#marketCats').innerHTML = cats.length > 1 ? ['<button class="chip' + (!marketCat ? ' active' : '') + '" data-cat="">All</button>']
+      .concat(cats.map((c) => '<button class="chip' + (marketCat === c ? ' active' : '') + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>')).join('') : '';
+    if (marketCat) items = items.filter((i) => i.category === marketCat);
+    if (q) items = items.filter((i) => (i.name + ' ' + i.description + ' ' + (i.commands || []).join(' ')).toLowerCase().includes(q));
+    if (!items.length) { $('#marketGrid').innerHTML = '<div class="empty">' + (marketKind === 'installed' ? 'Nothing installed yet.' : 'Nothing found.') + '</div>'; return; }
+    $('#marketGrid').innerHTML = items.map((i) => {
+      const extra = i.kind === 'module'
+        ? (i.commands && i.commands.length ? '<div class="mcmds">' + i.commands.map((c) => '<code>' + esc(c) + '</code>').join(' ') + '</div>' : '')
+        : '<div class="mcmds">' + esc(i.summary) + (i.preview && i.preview.length ? '<br>' + i.preview.map((c) => '<code>' + esc(c) + '</code>').join(' ') : '') + '</div>';
+      const actions = i.kind === 'module'
+        ? sw(i.on, 'data-mod="' + esc(i.id) + '"') + '<span class="grow small muted">' + (i.on ? 'On' : 'Off') + '</span>' +
+          (i.settings && i.settings.length ? '<button class="btn small" data-modset="' + esc(i.id) + '">Settings</button>' : '')
+        : '<span class="grow small muted">' + (i.on ? '✅ Installed' : '') + '</span>' +
+          '<button class="btn small ' + (i.on ? 'danger' : 'primary') + '" data-pack="' + esc(i.id) + '" data-install="' + (i.on ? '0' : '1') + '">' + (i.on ? 'Remove' : 'Install') + '</button>';
+      return '<div class="mcard' + (i.on ? ' on' : '') + '"><div class="mhead"><div class="micon">' + esc(i.icon || '🧩') + '</div><div><div class="mname">' + esc(i.name) + '</div>' +
+        '<div class="mcat">' + (i.kind === 'module' ? 'Module' : 'Content pack') + ' · ' + esc(i.category) + (i.custom ? ' · custom' : '') + '</div></div></div>' +
+        '<p>' + esc(i.description) + '</p>' + extra + '<div class="mactions">' + actions + '</div></div>';
+    }).join('');
+  }
+  $('#marketTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kind]'); if (!b) return;
+    marketKind = b.dataset.kind; marketCat = '';
+    $$('#marketTabs .chip').forEach((c) => c.classList.toggle('active', c === b));
+    renderMarket();
+  });
+  $('#marketCats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { marketCat = b.dataset.cat; renderMarket(); } });
+  $('#marketSearch').addEventListener('input', renderMarket);
+  $('#marketGrid').addEventListener('change', (e) => {
+    const id = e.target.dataset.mod; if (!id) return;
+    const m = cfg().modules[id] = cfg().modules[id] || { enabled: false, settings: {} };
+    m.enabled = e.target.checked;
+    const info = market.modules.find((x) => x.id === id);
+    if (m.enabled) for (const r of info.requires || []) {
+      if (!modOn(r)) { cfg().modules[r] = Object.assign(cfg().modules[r] || { settings: {} }, { enabled: true }); toast('Also turned on ' + market.modules.find((x) => x.id === r).name + ' (needed).'); }
+    }
+    save(); renderMarket();
+  });
+  $('#marketGrid').addEventListener('click', async (e) => {
+    const set = e.target.closest('[data-modset]');
+    if (set) { moduleSettings(set.dataset.modset); return; }
+    const b = e.target.closest('[data-pack]');
+    if (!b) return;
+    const install = b.dataset.install === '1';
+    if (!install && !confirm('Remove this pack? Its commands and timers are deleted (including your edits to them).')) return;
+    b.disabled = true;
+    try {
+      const r = await api('POST', '/api/marketplace/pack', { id: b.dataset.pack, install });
+      remote.config = mergeConfig(r.config);
+      renderAll(); renderMarket();
+      toast(r.message);
+    } catch (err) { toast(err.message, 5000); b.disabled = false; }
+  });
+
+  async function moduleSettings(id) {
+    const info = market.modules.find((x) => x.id === id);
+    const conf = cfg().modules[id] = cfg().modules[id] || { enabled: false, settings: {} };
+    const val = Object.assign({}, info.defaults, conf.settings || {});
+    const field = (f) => {
+      const v = val[f.key];
+      const help = f.help ? ' <span class="small">(' + esc(f.help) + ')</span>' : '';
+      if (f.type === 'bool') return '<label class="check"><input type="checkbox" data-k="' + f.key + '"' + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
+      if (f.type === 'textarea') return '<label>' + esc(f.label) + help + '<textarea data-k="' + f.key + '" rows="5">' + esc(v) + '</textarea></label>';
+      if (f.type === 'select') return '<label>' + esc(f.label) + '<select data-k="' + f.key + '">' + f.options.map((o) => '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select></label>';
+      return '<label>' + esc(f.label) + help + '<input type="' + (f.type === 'number' ? 'number' : 'text') + '" data-k="' + f.key + '" value="' + esc(v) + '"></label>';
+    };
+    let extra = '';
+    if (id === 'points') {
+      try {
+        const lb = await api('GET', '/api/leaderboard');
+        extra = '<h2 style="margin-top:8px">Leaderboard</h2>' + (lb.top.length ? '<table class="lb">' + lb.top.slice(0, 10).map((t, i) => '<tr><td>' + (i + 1) + '. ' + esc(t.name) + '</td><td>' + t.points.toLocaleString() + '</td></tr>').join('') + '</table>' : '<p class="muted small">Nobody has points yet.</p>');
+      } catch (e) { /* ignore */ }
+    }
+    openModal(info.icon + ' ' + info.name, info.settings.map(field).join('') + extra, (body) => {
+      const out = {};
+      for (const f of info.settings) {
+        const el = $('[data-k="' + f.key + '"]', body);
+        out[f.key] = f.type === 'bool' ? el.checked : f.type === 'number' ? (parseFloat(el.value) || 0) : el.value;
+      }
+      conf.settings = out;
+      save(); renderMarket(); toast('Saved');
+    });
+  }
+  $$('.nav-btn[data-tab="market"]').forEach((b) => b.addEventListener('click', loadMarket));
 
   // ---------- settings: account & bot ----------
   function renderSettings() {

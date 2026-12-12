@@ -7,6 +7,7 @@
 
   const IRC = root.ChatPilotIRC || (typeof require === 'function' ? require('./irc.js') : null);
   const HX = root.ChatPilotHelix || (typeof require === 'function' ? require('./helix.js') : null);
+  const MODS = root.ChatPilotModules || (typeof require === 'function' ? require('./modules.js') : null);
 
   const LEVELS = { everyone: 0, subscriber: 1, vip: 2, moderator: 3, broadcaster: 4 };
 
@@ -50,6 +51,9 @@
         firstChat: { enabled: false, message: 'Welcome to chat for the first time, {user}! 👋' },
       },
       quotes: [],
+      modules: {},     // Marketplace modules: { id: { enabled, settings } }
+      moduleData: {},  // data the modules keep (points balances, counters…)
+      packs: [],       // installed Marketplace content packs (ids)
     };
   }
 
@@ -69,7 +73,8 @@
     for (const k of Object.keys(base.events)) {
       out.events[k] = Object.assign({}, base.events[k], (cfg.events || {})[k] || {});
     }
-    for (const k of ['commands', 'timers', 'quotes']) if (!Array.isArray(out[k])) out[k] = base[k];
+    for (const k of ['commands', 'timers', 'quotes', 'packs']) if (!Array.isArray(out[k])) out[k] = base[k];
+    for (const k of ['modules', 'moduleData']) if (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k])) out[k] = {};
     return out;
   }
 
@@ -231,6 +236,11 @@
 
       if (await this._moderate(m)) return;
 
+      for (const mod of this._activeModules()) {
+        if (!mod.onMessage) continue;
+        try { await mod.onMessage(this._ctx(mod), m); } catch (e) { this.log('error', mod.name + ': ' + e.message); }
+      }
+
       if (m.firstMsg && this.config.events.firstChat.enabled) {
         this.say(this._fill(this.config.events.firstChat.message, { user: m.displayName }));
       }
@@ -267,6 +277,13 @@
         const text = await this._render(cmd.response, m, args, cmd);
         if (text) this.say(text);
         return;
+      }
+
+      for (const mod of this._activeModules()) {
+        if (!mod.onCommand) continue;
+        try {
+          if (await mod.onCommand(this._ctx(mod), name, args, m)) { this.stats.commands++; this.emit('stats', this.stats); return; }
+        } catch (e) { this.log('error', mod.name + ': ' + e.message); }
       }
 
       const isMod = lvl >= 3;
@@ -453,6 +470,56 @@
       });
     }
 
+    // ---------- Marketplace modules ----------
+
+    _activeModules() {
+      if (!MODS) return [];
+      const conf = this.config.modules || {};
+      return MODS.MODULES.filter((x) => conf[x.id] && conf[x.id].enabled);
+    }
+
+    _pointsApi() {
+      const conf = (this.config.modules || {}).points || {};
+      const settings = Object.assign({}, MODS ? MODS.byId('points').defaults : {}, conf.settings || {});
+      const md = this.config.moduleData;
+      const d = md.points = md.points || {};
+      d.balances = d.balances || {};
+      d.names = d.names || {};
+      return {
+        enabled: !!conf.enabled,
+        currency: settings.currency || 'points',
+        get: (login) => d.balances[String(login).toLowerCase()] || 0,
+        add: (login, n, silent) => {
+          login = String(login).toLowerCase();
+          d.balances[login] = Math.max(0, Math.round((d.balances[login] || 0) + n));
+          if (!silent) this._save();
+          return d.balances[login];
+        },
+        top: (n) => Object.entries(d.balances).sort((a, b) => b[1] - a[1]).slice(0, n)
+          .map(([login, p]) => ({ login, name: d.names[login] || login, points: p })),
+      };
+    }
+
+    _ctx(mod) {
+      const conf = this.config.modules[mod.id] || {};
+      const md = this.config.moduleData;
+      const data = md[mod.id] = md[mod.id] || {};
+      return {
+        settings: Object.assign({}, mod.defaults, conf.settings || {}),
+        data,
+        prefix: this.config.general.prefix || '!',
+        save: () => this._save(),
+        say: (t) => this.say(t),
+        reply: (m, t) => this.say(t, this.config.general.useReplies ? m.id : undefined),
+        level: (m) => userLevel(m),
+        isMod: (m) => userLevel(m) >= 3,
+        fill: (t, v) => this._fill(t, v),
+        render: (t, m) => this._render(t, m, [], null),
+        cooldown: (key, secs, m, perUser) => this._checkCooldown('mod:' + mod.id + ':' + key, perUser ? 0 : secs, m, perUser ? secs : 0),
+        points: this._pointsApi(),
+      };
+    }
+
     // ---------- moderation ----------
 
     async _moderate(m) {
@@ -566,6 +633,9 @@
 
     _tickTimers() {
       if (!this.chat || this.chat.state !== 'connected' || this.chat.anonymous) return;
+      for (const mod of this._activeModules()) {
+        if (mod.onTick) { try { mod.onTick(this._ctx(mod)); } catch (e) { this.log('error', mod.name + ': ' + e.message); } }
+      }
       const now = Date.now();
       for (const t of this.config.timers) {
         if (!t.enabled || !t.message) continue;

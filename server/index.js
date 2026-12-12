@@ -9,6 +9,7 @@ const { Store } = require('./store');
 const { TwitchAuth, BROADCASTER_SCOPES, BOT_SCOPES } = require('./twitch');
 const { BotManager, stripAccount } = require('./manager');
 const { defaultConfig, mergeConfig } = require('../web/js/bot.js');
+const marketplace = require('./marketplace');
 
 const WEB_ROOT = path.join(__dirname, '..', 'web');
 const SESSION_DAYS = 60;
@@ -30,6 +31,7 @@ function createServer(env, deps) {
   });
   const manager = new BotManager({ store, auth, WebSocketImpl: deps.WebSocketImpl });
   const pending = new Map(); // oauth state -> { kind, channelId, created }
+  const packs = marketplace.loadPacks(env.DATA_DIR || path.join(__dirname, '..', 'data'));
 
   // ---------- helpers ----------
   function parseCookies(req) {
@@ -153,6 +155,8 @@ function createServer(env, deps) {
           const old = (live.commands || []).find((x) => x.id === c.id);
           if (old && (old.uses || 0) > (c.uses || 0)) c.uses = old.uses;
         }
+        // Module data (points, counters…) is owned by the running bot, not the dashboard.
+        cfg.moduleData = (live && live.moduleData) || cfg.moduleData || {};
         ch.config = cfg;
         store.saveChannel(ch);
         rt.setConfig(cfg);
@@ -194,6 +198,26 @@ function createServer(env, deps) {
         const ping = setInterval(() => res.write(': ping\n\n'), 25000);
         req.on('close', () => { clearInterval(ping); rt.clients.delete(res); });
         return;
+      }
+      case 'GET /api/marketplace':
+        return json(res, 200, marketplace.publicCatalog(packs));
+      case 'POST /api/marketplace/pack': {
+        const body = await readBody(req);
+        const pack = packs.find((p) => p.id === body.id);
+        if (!pack) return json(res, 404, { error: 'Unknown pack' });
+        const cfg = mergeConfig(rt.engine ? rt.engine.config : ch.config);
+        const message = body.install === false ? marketplace.uninstallPack(cfg, pack) : marketplace.installPack(cfg, pack);
+        ch.config = stripAccount(cfg);
+        store.saveChannel(ch);
+        rt.setConfig(ch.config);
+        return json(res, 200, { ok: true, message, config: ch.config });
+      }
+      case 'GET /api/leaderboard': {
+        const cfg = rt.engine ? rt.engine.config : mergeConfig(ch.config);
+        const d = (cfg.moduleData || {}).points || {};
+        const top = Object.entries(d.balances || {}).sort((a, b) => b[1] - a[1]).slice(0, 25)
+          .map(([login, pts]) => ({ login, name: (d.names || {})[login] || login, points: pts }));
+        return json(res, 200, { top });
       }
       case 'POST /api/logout':
         delete store.sessions[s.key];

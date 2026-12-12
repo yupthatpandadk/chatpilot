@@ -1,0 +1,82 @@
+[
+  {
+    "id": "starter", "name": "Starter commands", "icon": "🚀", "category": "Commands",
+    "description": "The commands almost every channel needs. Edit the links after installing.",
+    "commands": [
+      { "name": "discord", "response": "Join the community Discord: (add your invite link in Commands)" },
+      { "name": "schedule", "response": "Stream schedule: (add your schedule in Commands) 📅" },
+      { "name": "unlurk", "response": "Welcome back from the shadows, {user}! 👋" },
+      { "name": "followage", "response": "Thanks for hanging out, {user}! Every follow helps the channel grow 💜" },
+      { "name": "rules", "response": "Be kind, no spam, no self-promo, keep it fun. Mods have the final say. ✅" }
+    ]
+  },
+  {
+    "id": "fun", "name": "Fun pack", "icon": "🎉", "category": "Commands",
+    "description": "Silly interactions viewers love: slaps, boops, love meters and more.",
+    "commands": [
+      { "name": "slap", "response": "{user} slaps {touser} around a bit with a large trout 🐟", "userCooldown": 20 },
+      { "name": "love", "response": "There is {random:0-100}% love between {user} and {touser} 💘", "userCooldown": 15 },
+      { "name": "boop", "response": "{user} boops {touser} on the nose 👉👃", "userCooldown": 15 },
+      { "name": "cookie", "response": "{user} gives {touser} a cookie 🍪 ({count} cookies given so far!)", "userCooldown": 15 },
+      { "name": "iq", "response": "{user} has an IQ of {random:1-200} 🧠", "userCooldown": 30 },
+      { "name": "rps", "response": "{user} plays {pick:🪨 rock|📄 paper|✂️ scissors}! The bot plays {pick:🪨 rock|📄 paper|✂️ scissors}!", "userCooldown": 10 },
+      { "name": "hype", "response": "LET'S GOOOOO 🔥🔥🔥", "cooldown": 30 }
+    ]
+  },
+  {
+    "id": "gamer", "name": "Gamer info", "icon": "🎮", "category": "Commands",
+    "description": "Answer the usual questions: specs, settings, sensitivity, rank. Edit the answers after installing.",
+    "commands": [
+      { "name": "specs", "response": "PC specs: (edit in Commands) 🖥️", "aliases": ["pc"] },
+      { "name": "settings", "response": "Game settings: (edit in Commands) ⚙️" },
+      { "name": "sens", "response": "Sensitivity: (edit in Commands) 🎯" },
+      { "name": "rank", "response": "Current rank: (edit in Commands) 🏅" },
+      { "name": "game", "response": "We're playing {game} right now! 🎮" }
+    ]
+  },
+  {
+    "id": "engage-timers", "name": "Engagement timers", "icon": "⏰", "category": "Timers",
+    "description": "Friendly reminders that grow your channel: follow, Discord, clips and hydration.",
+    "timers": [
+      { "name": "Follow reminder", "message": "Enjoying the stream? Hit that follow button so you never miss one 💜", "interval": 25, "minLines": 8 },
+      { "name": "Clip it", "message": "See something cool? Clip it! Clips help new people find the stream 🎬", "interval": 40, "minLines": 10 },
+      { "name": "Hydrate", "message": "Hydration check! 💧 Everyone grab some water, streamer included.", "interval": 60, "minLines": 5 },
+      { "name": "Discord", "message": "Hang out between streams in the Discord: type !discord 🗨️", "interval": 35, "minLines": 8 }
+    ]
+  },
+  {
+    "id": "scam-shield", "name": "Scam & spam shield", "icon": "🛡️", "category": "Moderation",
+    "description": "Blocks the common \"buy followers/viewers\" spam bots and turns on the link filter.",
+    "bannedWords": ["buy followers", "buy viewers", "cheap viewers", "best viewers on", "get viewers", "followers, primes and views", "want to become famous", "/(free|cheap)\\s+(followers|viewers|primes)/", "/streamboo|dogehype|bigfollows/"],
+    "moderation": { "links": { "enabled": true } }
+  },
+  {
+    "id": "cozy-alerts", "name": "Cozy alert messages", "icon": "🧸", "category": "Alerts",
+    "description": "Warm, calm thank-you messages for subs, gifts, raids and bits.",
+    "events": {
+      "sub": "Welcome to the cozy club, {user} 🧸💜",
+      "resub": "{user} has been cozy with us for {months} months 🫖 thank you!",
+      "subgift": "{user} wrapped up a sub for {recipient} 🎀 so sweet!",
+      "giftbomb": "{user} just shared {amount} subs with chat 🌷 thank you!",
+      "raid": "Welcome in, {user} and {viewers} friends! Grab a blanket 🛋️",
+      "bits": "Thank you for the {amount} bits, {user} ✨"
+    }
+  },
+  {
+    "id": "hype-alerts", "name": "Hype alert messages", "icon": "🔥", "category": "Alerts",
+    "description": "LOUD, high-energy thank-you messages for subs, gifts, raids and bits.",
+    "events": {
+      "sub": "🔥🔥 {user} JUST SUBSCRIBED! WELCOME TO THE SQUAD! 🔥🔥",
+      "resub": "💥 {user} IS BACK FOR {months} MONTHS! ABSOLUTE LEGEND 💥",
+      "subgift": "🎁 {user} GIFTED A SUB TO {recipient}! HYPE! 🎁",
+      "giftbomb": "🚨 GIFT BOMB 🚨 {user} DROPPED {amount} SUBS! CHAT GO CRAZY!",
+      "raid": "🚀 RAID INCOMING! {user} BRINGS {viewers} RAIDERS! WELCOME WELCOME!",
+      "bits": "⚡ {amount} BITS FROM {user}! LET'S GOOO ⚡"
+    }
+  },
+  {
+    "id": "community-night", "name": "Community night bundle", "icon": "🎪", "category": "Bundles",
+    "description": "Turns on Loyalty points, Mini-games, Giveaways and Polls together for an interactive stream.",
+    "modules": ["points", "games", "giveaway", "polls"]
+  }
+]
