@@ -1,0 +1,12 @@
+{
+  "appId": "com.chatpilot.app",
+  "appName": "ChatPilot",
+  "webDir": "web",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "localhost",
+    "allowNavigation": ["id.twitch.tv", "www.twitch.tv", "passport.twitch.tv", "*.twitch.tv"]
+  },
+  "android": { "backgroundColor": "#0f0d15" },
+  "ios": { "backgroundColor": "#0f0d15", "contentInset": "never" }
+}

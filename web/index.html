@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14111c">
+  <meta name="description" content="ChatPilot – a chat bot for your Twitch channel: commands, timers, moderation and alerts.">
+  <title>ChatPilot – Twitch chat bot</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <nav class="sidebar" aria-label="Sections">
+      <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>ChatPilot</span></div>
+      <button class="nav-btn active" data-tab="dashboard"><span class="ic">💬</span><span>Chat</span></button>
+      <button class="nav-btn" data-tab="commands"><span class="ic">⌨️</span><span>Commands</span></button>
+      <button class="nav-btn" data-tab="timers"><span class="ic">⏱️</span><span>Timers</span></button>
+      <button class="nav-btn" data-tab="moderation"><span class="ic">🛡️</span><span>Mod</span></button>
+      <button class="nav-btn" data-tab="events"><span class="ic">🎉</span><span>Alerts</span></button>
+      <button class="nav-btn" data-tab="quotes"><span class="ic">📜</span><span>Quotes</span></button>
+      <button class="nav-btn" data-tab="settings"><span class="ic">⚙️</span><span>Settings</span></button>
+    </nav>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="status"><span id="statusDot" class="dot off"></span><span id="statusText">Offline</span></div>
+        <div class="channel" id="channelLabel"></div>
+        <button id="startBtn" class="btn primary">Start bot</button>
+      </header>
+
+      <!-- DASHBOARD -->
+      <section class="tab active" id="tab-dashboard">
+        <div class="stats">
+          <div class="stat"><b id="stMessages">0</b><span>messages</span></div>
+          <div class="stat"><b id="stChatters">0</b><span>chatters</span></div>
+          <div class="stat"><b id="stCommands">0</b><span>commands</span></div>
+          <div class="stat"><b id="stMod">0</b><span>mod actions</span></div>
+        </div>
+        <div class="dash-grid">
+          <div class="card chat-card">
+            <div class="card-head"><h2>Live chat</h2><label class="check small" style="margin:0"><input type="checkbox" id="autoScroll" checked> Auto-scroll</label></div>
+            <div id="chatLog" class="chat-log" aria-live="polite"></div>
+            <form id="sendForm" class="send-row">
+              <input id="sendInput" type="text" maxlength="500" placeholder="Send a message as the bot…" autocomplete="off">
+              <button class="btn primary" type="submit">Send</button>
+            </form>
+          </div>
+          <div class="card log-card">
+            <div class="card-head"><h2>Bot log</h2><button class="btn ghost small" id="clearLog">Clear</button></div>
+            <div id="botLog" class="bot-log"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMMANDS -->
+      <section class="tab" id="tab-commands">
+        <div class="section-head">
+          <div><h1>Commands</h1><p class="muted">Viewers type these in chat. Variables: <code>{user}</code> <code>{touser}</code> <code>{args}</code> <code>{arg1}</code> <code>{count}</code> <code>{random:1-100}</code> <code>{pick:a|b|c}</code> <code>{randomchatter}</code> <code>{uptime}</code> <code>{game}</code> <code>{channel}</code></p></div>
+          <button class="btn primary" id="addCommand">+ New command</button>
+        </div>
+        <div id="commandList" class="list"></div>
+        <div class="card">
+          <h2>Built-in commands</h2>
+          <div id="builtinList" class="toggle-grid"></div>
+        </div>
+      </section>
+
+      <!-- TIMERS -->
+      <section class="tab" id="tab-timers">
+        <div class="section-head">
+          <div><h1>Timers</h1><p class="muted">Messages the bot posts on a schedule. A timer only fires if chat has been active (minimum lines) since it last posted.</p></div>
+          <button class="btn primary" id="addTimer">+ New timer</button>
+        </div>
+        <div id="timerList" class="list"></div>
+      </section>
+
+      <!-- MODERATION -->
+      <section class="tab" id="tab-moderation">
+        <div class="section-head"><div><h1>Moderation</h1><p class="muted">The bot account must be a moderator in your channel (type <code>/mod botname</code> in your chat). Mods and the broadcaster are never filtered.</p></div></div>
+        <div id="modForm"></div>
+      </section>
+
+      <!-- EVENTS -->
+      <section class="tab" id="tab-events">
+        <div class="section-head"><div><h1>Alerts</h1><p class="muted">Chat messages the bot posts when something happens on stream.</p></div></div>
+        <div id="eventForm" class="list"></div>
+      </section>
+
+      <!-- QUOTES -->
+      <section class="tab" id="tab-quotes">
+        <div class="section-head">
+          <div><h1>Quotes</h1><p class="muted">Viewers use <code>!quote</code> or <code>!quote 3</code>. Mods and VIPs add with <code>!addquote</code>.</p></div>
+          <button class="btn primary" id="addQuote">+ Add quote</button>
+        </div>
+        <div id="quoteList" class="list"></div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section class="tab" id="tab-settings">
+        <div class="section-head"><div><h1>Settings</h1></div></div>
+        <div class="card">
+          <h2>Twitch account</h2>
+          <p class="muted">The bot talks as this account. Use your own account or make a separate one for the bot.</p>
+          <div class="form-grid">
+            <label>Channel to join<input id="setChannel" type="text" placeholder="your channel name" autocomplete="off" autocapitalize="off"></label>
+            <label>Bot account<input id="setUsername" type="text" placeholder="filled in after login" autocomplete="off" autocapitalize="off" readonly></label>
+          </div>
+          <div id="loginBox" class="login-box"></div>
+          <details class="advanced">
+            <summary>Twitch app (Client ID) and manual token</summary>
+            <p class="muted small">To use the “Log in with Twitch” button, register a free app at <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">dev.twitch.tv/console/apps</a> and add these OAuth Redirect URLs: <code id="redirectHint"></code>. Then paste its Client ID here.</p>
+            <div class="form-grid">
+              <label>Client ID<input id="setClientId" type="text" autocomplete="off" autocapitalize="off"></label>
+              <label>OAuth token (paste)<input id="setToken" type="password" placeholder="oauth:…" autocomplete="off"></label>
+            </div>
+            <button class="btn" id="saveToken">Use pasted token</button>
+          </details>
+        </div>
+        <div class="card">
+          <h2>General</h2>
+          <div class="form-grid">
+            <label>Command prefix<input id="setPrefix" type="text" maxlength="3"></label>
+            <label>Message when the bot joins<input id="setJoinMsg" type="text" placeholder="(optional) e.g. Bot is online! 🤖"></label>
+          </div>
+          <label class="check"><input type="checkbox" id="setReplies"> Reply in a thread to built-in commands</label>
+        </div>
+        <div class="card">
+          <h2>Backup</h2>
+          <p class="muted">Move your bot setup between the website, Windows app and phone, or run it 24/7 on a server with the headless runner. Exported files contain your login token – keep them private.</p>
+          <div class="row">
+            <button class="btn" id="exportBtn">Export settings</button>
+            <label class="btn">Import settings<input type="file" id="importFile" accept="application/json,.json" hidden></label>
+            <button class="btn danger" id="resetBtn">Reset everything</button>
+          </div>
+        </div>
+        <p class="muted small center">ChatPilot v<span id="appVersion">1.0.0</span> · <span id="platformLabel"></span> · Not affiliated with Twitch.</p>
+      </section>
+    </main>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <h2 id="modalTitle"></h2>
+      <div id="modalBody"></div>
+      <div class="modal-actions">
+        <button class="btn ghost" id="modalCancel">Cancel</button>
+        <button class="btn primary" id="modalOk">Save</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/irc.js"></script>
+  <script src="js/helix.js"></script>
+  <script src="js/bot.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

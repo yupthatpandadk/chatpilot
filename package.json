@@ -1,0 +1,54 @@
+{
+  "name": "chatpilot",
+  "productName": "ChatPilot",
+  "version": "1.0.0",
+  "description": "ChatPilot – a chat bot for Twitch: commands, timers, moderation and alerts. Website, Windows, Android and iOS.",
+  "main": "desktop/main.js",
+  "license": "MIT",
+  "author": "ChatPilot",
+  "scripts": {
+    "web": "node headless/serve.js",
+    "test": "node --test tests/*.test.js",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win portable nsis --x64",
+    "cap:sync": "cap sync",
+    "android": "cap sync android && cap open android",
+    "ios": "cap sync ios && cap open ios",
+    "headless": "node headless/run.js"
+  },
+  "build": {
+    "appId": "com.chatpilot.app",
+    "productName": "ChatPilot",
+    "files": [
+      "desktop/**",
+      "web/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "desktop/icon.ico",
+      "artifactName": "ChatPilot-${version}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "ChatPilot"
+    },
+    "portable": {
+      "artifactName": "ChatPilot-${version}-portable.exe"
+    }
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  }
+}
