@@ -102,6 +102,8 @@ jobs:
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with: { path: out, merge-multiple: true }
+      - name: Package the server for self-hosting
+        run: zip -qr out/ChatPilot-Server.zip server web scripts package.json .env.example README.md Dockerfile docker-compose.yml
       # Publishes (or refreshes) the release for the version in package.json.
       # Bump "version" in package.json to cut a new release.
       - uses: softprops/action-gh-release@v2
@@ -111,6 +113,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           overwrite_files: true
           body: |
+            **Server (run the bot on your own PC):** `ChatPilot-Server.zip`. See "Hosting the server" in the README.
             **Windows:** `ChatPilot-*-setup.exe` (installer) or `ChatPilot-*-portable.exe` (no install).
             **Android:** `ChatPilot-android.apk` (allow installing unknown apps).
             **iOS:** `ChatPilot-ios-simulator.zip` is a simulator build. To install on an iPhone, open the project in Xcode on a Mac (see README).

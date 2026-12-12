@@ -46,28 +46,60 @@ Sign up for a new Twitch account, for example `ChatPilotBot`. Turn on two-factor
 1. Go to <https://dev.twitch.tv/console/apps> and choose **Register Your Application**.
 2. Fill in the form:
    - **Name:** `ChatPilot` (it must be unique on Twitch; add something if it's taken)
-   - **OAuth Redirect URL:** `https://YOUR-SERVER/auth/callback`. Fill this in after step 3, once you know the address.
+   - **OAuth Redirect URL:** `https://YOUR-SERVER/auth/callback`. Twitch requires a value, so put in `http://localhost:3000/auth/callback` for now and change it in step 3.
    - **Category:** Chat Bot
    - **Client type:** Confidential
 3. Copy the **Client ID**, then press **New Secret** and copy the **Client Secret**.
 
-### 3. Deploy (Railway, about $5/month)
-1. Go to <https://railway.com> and sign in with GitHub.
-2. Choose **New Project → Deploy from GitHub repo → chatpilot**. Railway finds the `Dockerfile` by itself.
-3. In the service, open **Settings → Networking → Generate Domain**. You get an address like `chatpilot-production.up.railway.app`.
-4. Add a **Volume** with mount path `/data`. Without it, logins and settings are lost on every deploy.
-5. Under **Variables**, add:
+### 3. Run the server on Ubuntu (recommended)
+This works on an Ubuntu 22.04+ PC, VM or Raspberry Pi. The machine has to stay on.
 
-   | Variable | Value |
+1. On the Ubuntu machine, run:
+   ```
+   curl -fsSL https://raw.githubusercontent.com/yupthatpandadk/chatpilot/main/scripts/ubuntu/install.sh | sudo bash
+   ```
+2. The installer:
+   - installs Docker and Tailscale;
+   - asks you to log in to Tailscale (a free account) and allow **Funnel**, which gives the server a free, permanent HTTPS address like `https://ubuntu-vm.tail1234.ts.net`;
+   - shows that address and the redirect URL to put in your Twitch app (step 2);
+   - asks for your Client ID, Client Secret and Twitch username;
+   - starts ChatPilot.
+3. ChatPilot restarts by itself after crashes and reboots. To update it, run the same command again; your settings and data are kept.
+
+- See the logs: `sudo docker compose -f /opt/chatpilot/docker-compose.yml logs -f`
+- Your data lives in `/opt/chatpilot/data`.
+
+### 3b. Or: run the server on Windows
+The PC has to stay on (and not sleep) for the bot to be online.
+
+**a. Get a free permanent HTTPS address with Tailscale Funnel**
+1. Install Tailscale from <https://tailscale.com/download> and sign in (free plan).
+2. Open *Command Prompt* and run:
+   ```
+   tailscale funnel --bg 3000
+   ```
+   The first time, it prints a link to turn on Funnel for your account. Open it, allow it, then run the command again.
+3. It prints your address, like `https://my-pc.tail1234.ts.net`. That is your **server address**. `--bg` keeps it running after restarts.
+
+**b. Start ChatPilot**
+1. Install **Node.js LTS** from <https://nodejs.org>.
+2. Download `ChatPilot-Server.zip` from the [latest release](../../releases/latest) and unzip it, for example to `C:\ChatPilot`.
+3. Double-click `scripts\windows\start-server.bat`. The first time, it opens a settings file. Fill it in and save it:
+
+   | Setting | Value |
    |---|---|
    | `TWITCH_CLIENT_ID` | from step 2 |
    | `TWITCH_CLIENT_SECRET` | from step 2 |
-   | `PUBLIC_URL` | `https://chatpilot-production.up.railway.app`, your domain from step 3.3 |
-   | `ADMIN_LOGINS` | your own Twitch username; separate several with commas |
+   | `PUBLIC_URL` | your server address from step a, with no slash at the end |
+   | `ADMIN_LOGINS` | your own Twitch username |
 
-6. Go back to the Twitch app from step 2 and set its redirect URL to `https://chatpilot-production.up.railway.app/auth/callback`.
+4. Double-click `start-server.bat` again. Leave the window open; you can minimise it. If the server ever crashes, the script restarts it.
+5. Optional: double-click `scripts\windows\install-autostart.bat` to start the server automatically every time you log in to Windows.
+6. In the Twitch app from step 2, set the redirect URL to `https://my-pc.tail1234.ts.net/auth/callback`, using your own address.
 
-Any other host that runs Docker works the same way, for example Fly.io, a VPS or a home server. You need a public HTTPS address and a persistent `/data` folder.
+All channel data is stored in the `data` folder. To back up, copy that folder.
+
+**A cloud host instead (about $5/month, no PC needed):** on Railway, Fly.io and similar hosts, deploy this repo (it has a `Dockerfile`), add a volume at `/data` and set the same four variables there.
 
 ### 4. Connect the shared bot
 1. Open your server address and log in with **your own** Twitch account. This must be a name listed in `ADMIN_LOGINS`.
@@ -80,7 +112,7 @@ That's it. Any streamer can now open the site, log in and press **Start bot**.
 ### 5. Point the apps at your server
 Put your address in `web/js/config.js`:
 ```js
-window.CHATPILOT_SERVER = 'https://chatpilot-production.up.railway.app';
+window.CHATPILOT_SERVER = 'https://my-pc.tail1234.ts.net';
 ```
 Commit and push. GitHub then rebuilds the Windows, Android and iOS apps so they open your server. The GitHub Pages copy of the site also forwards there.
 

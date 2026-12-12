@@ -1,0 +1,13 @@
+# Linux / Raspberry Pi / NAS: fill in .env, then `docker compose up -d`.
+services:
+  chatpilot:
+    build: .
+    restart: unless-stopped
+    user: root
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./data:/data
