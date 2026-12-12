@@ -21,6 +21,12 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm test
+      - name: Server container starts
+        run: |
+          docker build -t chatpilot .
+          docker run -d --name cp -e TWITCH_CLIENT_ID=x -e TWITCH_CLIENT_SECRET=y -e PUBLIC_URL=http://localhost:3000 -p 3000:3000 chatpilot
+          for i in $(seq 1 20); do curl -fs localhost:3000/healthz && exit 0; sleep 1; done
+          docker logs cp; exit 1
 
   website:
     needs: test
@@ -101,7 +107,7 @@ jobs:
       - id: v
         run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
-        with: { path: out, merge-multiple: true }
+        with: { path: out, pattern: ChatPilot-*, merge-multiple: true }
       - name: Package the server for self-hosting
         run: zip -qr out/ChatPilot-Server.zip server web scripts package.json .env.example README.md Dockerfile docker-compose.yml
       # Publishes (or refreshes) the release for the version in package.json.
