@@ -49,6 +49,7 @@
         raid: { enabled: true, message: 'Incoming raid! Welcome {user} and their {viewers} raiders! 🚀' },
         bits: { enabled: true, message: 'Thanks for the {amount} bits, {user}! ✨' },
         firstChat: { enabled: false, message: 'Welcome to chat for the first time, {user}! 👋' },
+        follow: { enabled: false, message: 'Thanks for the follow, {user}! 💜' },
       },
       quotes: [],
       modules: {},     // Marketplace modules: { id: { enabled, settings } }
@@ -131,6 +132,9 @@
 
     log(level, text) { this.emit('log', { level, text, ts: Date.now() }); }
 
+    /** Link to a channel on the platform this bot runs on (Twitch or Kick). */
+    channelUrl(login) { return (this.opts.platform === 'kick' ? 'https://kick.com/' : 'https://twitch.tv/') + login; }
+
     setConfig(cfg) {
       this.config = mergeConfig(cfg);
     }
@@ -153,7 +157,7 @@
         this.self = { login: auth.botLogin, user_id: auth.moderatorId };
         this.helix = auth.helix || null;
         this.broadcasterId = auth.broadcasterId || '';
-        chatOpts = { username: auth.botLogin, getToken: auth.getBotToken, channel: a.channel };
+        chatOpts = { username: auth.botLogin, getToken: auth.getBotToken, channel: a.channel, chat: auth.chat };
       } else {
         if (a.token) {
           try {
@@ -177,7 +181,8 @@
 
       this.stats = { messages: 0, chatters: new Set(), commands: 0, modActions: 0, startedAt: Date.now() };
       this.emit('stats', this.stats);
-      const chat = new IRC.TwitchChat(Object.assign(chatOpts, { WebSocketImpl: this.opts.WebSocketImpl }));
+      // Other platforms (Kick) hand us a ready-made chat object with the same events.
+      const chat = chatOpts.chat || new IRC.TwitchChat(Object.assign(chatOpts, { WebSocketImpl: this.opts.WebSocketImpl }));
       this.chat = chat;
       this.running = true;
       chat.on('state', (s, d) => {
@@ -391,7 +396,7 @@
               }
             } catch (e) { /* ignore */ }
           }
-          this.say('📣 Go show some love to @' + target + ' at https://twitch.tv/' + target + ' !' + extra);
+          this.say('📣 Go show some love to @' + target + ' at ' + this.channelUrl(target) + ' !' + extra);
           break;
         }
         case 'permit': {
@@ -517,6 +522,8 @@
         render: (t, m) => this._render(t, m, [], null),
         cooldown: (key, secs, m, perUser) => this._checkCooldown('mod:' + mod.id + ':' + key, perUser ? 0 : secs, m, perUser ? secs : 0),
         points: this._pointsApi(),
+        platform: this.opts.platform || 'twitch',
+        channelUrl: (login) => this.channelUrl(login),
       };
     }
 
@@ -622,6 +629,8 @@
           rule = ev.subgift; vars.recipient = t['msg-param-recipient-display-name'] || t['msg-param-recipient-user-name'] || 'someone';
           break;
         case 'submysterygift': rule = ev.giftbomb; vars.amount = t['msg-param-mass-gift-count'] || '?'; break;
+        case 'follow': rule = ev.follow; break;
+        case 'kicks': rule = ev.bits; vars.amount = t.amount || '?'; break;
         case 'raid': rule = ev.raid; vars.user = t['msg-param-displayName'] || user; vars.viewers = t['msg-param-viewerCount'] || '?'; break;
         default: return;
       }

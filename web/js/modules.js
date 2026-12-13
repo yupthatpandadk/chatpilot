@@ -358,10 +358,10 @@
     category: 'Community',
     description: 'Automatically shout out your streamer friends the first time they chat during a stream.',
     commands: [],
-    defaults: { streamers: '', message: '📣 Welcome {user}! Go give them a follow at https://twitch.tv/{login} 💜' },
+    defaults: { streamers: '', message: '📣 Welcome {user}! Go give them a follow at {url} 💜' },
     settings: [
       { key: 'streamers', label: 'Streamers to shout out (comma separated usernames)', type: 'text' },
-      { key: 'message', label: 'Message', type: 'text', help: '{user} {login}' },
+      { key: 'message', label: 'Message', type: 'text', help: '{user} {login} {url}' },
     ],
     onMessage(ctx, m) {
       const list = String(ctx.settings.streamers).toLowerCase().split(',').map((s) => s.trim().replace(/^@/, '')).filter(Boolean);
@@ -371,7 +371,7 @@
       if (ctx.data.seen[m.login] && Date.now() - ctx.data.seen[m.login] < 8 * 3600 * 1000) return;
       ctx.data.seen[m.login] = Date.now();
       ctx.save();
-      ctx.say(ctx.fill(ctx.settings.message, { user: m.displayName, login: m.login }));
+      ctx.say(ctx.fill(ctx.settings.message, { user: m.displayName, login: m.login, url: ctx.channelUrl(m.login) }));
     },
   };
 

@@ -15,7 +15,7 @@ if (url) {
 }
 const capFile = path.join(root, 'capacitor.config.json');
 const cap = JSON.parse(fs.readFileSync(capFile, 'utf8'));
-const nav = ['id.twitch.tv', 'www.twitch.tv', 'passport.twitch.tv', '*.twitch.tv'];
+const nav = ['id.twitch.tv', 'www.twitch.tv', 'passport.twitch.tv', '*.twitch.tv', 'id.kick.com', 'kick.com', '*.kick.com'];
 if (url) {
   cap.server.url = url;
   nav.unshift(new URL(url).host);

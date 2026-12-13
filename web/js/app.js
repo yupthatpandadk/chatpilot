@@ -7,7 +7,7 @@
 
   const { mergeConfig, defaultConfig, uid } = window.ChatPilotBot;
   const { Emitter } = window.ChatPilotIRC;
-  const VERSION = '2.1.0';
+  const VERSION = '2.2.0';
 
   // ---------- helpers ----------
   const $ = (s, el) => (el || document).querySelector(s);
@@ -129,7 +129,7 @@
   function updateChannelLabel() {
     const me = remote.me;
     if (!me) return;
-    $('#channelLabel').textContent = '#' + me.login + (me.bot.login ? '  ·  bot: ' + me.bot.login : '');
+    $('#channelLabel').textContent = (me.platform === 'kick' ? 'Kick · ' : 'Twitch · ') + me.login + (me.bot.login ? '  ·  bot: ' + me.bot.login : '');
   }
 
   startBtn.addEventListener('click', async () => {
@@ -434,8 +434,9 @@
     const ev = cfg().events;
     const info = {
       sub: ['New subscriber', '{user}'], resub: ['Resubscribe', '{user} {months}'], subgift: ['Gifted sub', '{user} {recipient}'],
-      giftbomb: ['Community gift bomb', '{user} {amount}'], raid: ['Raid', '{user} {viewers}'], bits: ['Cheer (bits)', '{user} {amount}'],
-      firstChat: ['First-time chatter', '{user}'],
+      giftbomb: ['Community gift bomb', '{user} {amount}'], raid: ['Raid (Twitch)', '{user} {viewers}'], bits: ['Cheer (Twitch bits) / Kicks gift', '{user} {amount}'],
+      firstChat: ['First-time chatter (Twitch)', '{user}'],
+      follow: ['New follower (Kick)', '{user}'],
     };
     $('#eventForm').innerHTML = Object.keys(info).map((k) =>
       '<div class="card"><div class="mod-rule">' + sw(ev[k].enabled, 'data-ev="' + k + '" data-f="enabled"') +
@@ -706,7 +707,7 @@
     if (!me) return;
     $('#accountBox').innerHTML =
       (me.avatar ? '<img class="avatar" src="' + esc(me.avatar) + '" alt="">' : '') +
-      '<span>Logged in as <span class="who">' + esc(me.displayName) + '</span></span>' +
+      '<span>Logged in as <span class="who">' + esc(me.displayName) + '</span> on ' + (me.platform === 'kick' ? 'Kick' : 'Twitch') + '</span>' +
       '<button class="btn small" data-a="switch">Switch account</button><button class="btn small danger" data-a="logout">Log out</button>';
     const b = me.bot;
     let bot = '';
@@ -718,11 +719,12 @@
       bot = (b.sharedReady
         ? '<span>Using the shared bot <span class="who">' + esc(b.sharedLogin) + '</span></span>'
         : '<span class="muted">The shared bot isn\'t set up yet. Connect your own bot account, or ask the admin.</span>') +
-        '<button class="btn twitch" data-a="own">Use my own bot account</button>';
+        '<button class="btn ' + (me.platform === 'kick' ? 'kick' : 'twitch') + '" data-a="own">Use my own bot account</button>';
     }
     $('#botBox').innerHTML = bot;
     $('#modHint').textContent = '/mod ' + (b.login || 'botname');
-    $('#adminCard').hidden = !me.isAdmin;
+    $('#modHint').parentElement.hidden = me.platform === 'kick';
+    $('#adminCard').hidden = !me.isAdmin || me.platform === 'kick';
     if (me.isAdmin) {
       $('#adminBox').innerHTML = '<span>Shared bot: <span class="who">' + esc(b.sharedLogin || 'not set') + '</span>' +
         (b.sharedLogin && !b.sharedReady ? ' <span class="pill" style="color:var(--err)">needs login</span>' : '') + '</span>' +
@@ -739,9 +741,12 @@
         await api('POST', '/api/logout').catch(() => {});
         location.reload();
         break;
-      case 'switch': location.href = '/auth/login?switch=1'; break;
+      case 'switch':
+        await api('POST', '/api/logout').catch(() => {});
+        location.href = remote.me && remote.me.platform === 'kick' ? '/' : '/auth/login?switch=1';
+        break;
       case 'own':
-        if (!confirm('Twitch will ask you to log in. Sign in with the bot account (not your main account).\n\nTip: use a private window or log out of Twitch first if it signs you in automatically.')) return;
+        if (!confirm('You will be asked to log in. Sign in with the bot account (not your main account).\n\nTip: use a private window, or log out first, if it signs you in automatically.')) return;
         location.href = '/auth/bot?kind=own';
         break;
       case 'setShared':
@@ -796,8 +801,11 @@
       me = await api('GET', '/api/me');
     } catch (e) {
       if (e.status === 401) {
-        showGate('<a class="btn twitch" href="/auth/login">Log in with Twitch</a>' +
-          '<p class="muted small">Log in with the Twitch account of the channel you stream on. The ChatPilot bot then joins your chat.</p>' +
+        let kickOn = false;
+        try { kickOn = (await api('GET', '/api/platforms')).kick; } catch (err) { /* older server */ }
+        showGate('<div class="row" style="justify-content:center"><a class="btn twitch" href="/auth/login">Log in with Twitch</a>' +
+          (kickOn ? '<a class="btn kick" href="/auth/login?platform=kick">Log in with Kick</a>' : '') + '</div>' +
+          '<p class="muted small">Log in with the account of the channel you stream on. The ChatPilot bot then joins your chat.</p>' +
           (location.hash === '#login-cancelled' ? '<p class="small" style="color:var(--warn)">Login was cancelled.</p>' : ''));
         return;
       }

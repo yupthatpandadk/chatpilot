@@ -9,7 +9,10 @@
       "id.twitch.tv",
       "www.twitch.tv",
       "passport.twitch.tv",
-      "*.twitch.tv"
+      "*.twitch.tv",
+      "id.kick.com",
+      "kick.com",
+      "*.kick.com"
     ]
   },
   "android": {

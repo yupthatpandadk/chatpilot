@@ -2,6 +2,7 @@
 'use strict';
 const { BotEngine, mergeConfig } = require('../web/js/bot.js');
 const { Helix } = require('../web/js/helix.js');
+const kick = require('./kick');
 
 const CHAT_BUFFER = 150;
 const LOG_BUFFER = 80;
@@ -33,6 +34,36 @@ class ChannelRuntime {
     return { state: this.state, stats: this.stats, chat: this.chat, logs: this.logs };
   }
 
+  /** Bot account + API access for a Kick channel. */
+  _kickAuth() {
+    const m = this.m;
+    if (!m.kick) throw new Error('Kick is not set up on this server (KICK_CLIENT_ID / KICK_CLIENT_SECRET).');
+    const c = this.channel;
+    const save = () => m.store.saveChannel(c);
+    const f = m.kick.fetch;
+    const streamerToken = () => m.kick.auth.getAccessToken(c.tokens, save);
+    const own = c.ownBot && !c.ownBot.tokens.invalid ? c.ownBot : null;
+    const send = async (text, replyTo) => {
+      const body = own
+        ? { type: 'user', broadcaster_user_id: Number(c.kickId), content: text }
+        : { type: 'bot', content: text }; // the Kick app's own bot account, posting in the streamer's chat
+      if (replyTo && !String(replyTo).startsWith('self-')) body.reply_to_message_id = replyTo;
+      const token = own ? await m.kick.auth.getAccessToken(own.tokens, save) : await streamerToken();
+      return kick.kickRequest(f, token, 'POST', '/chat', null, body);
+    };
+    const chat = new kick.KickChat({
+      channelSlug: c.login, broadcasterId: c.kickId, send,
+      ensureSubscriptions: async () => kick.ensureSubscriptions(f, await streamerToken()),
+      botName: own ? own.login : (m.store.kickBotName || m.kick.botName || 'chatpilot'),
+    });
+    chat.on('state', (st) => { if (st === 'connected') this.kickChat = chat; });
+    this.kickChat = chat;
+    return {
+      botLogin: chat.username, chat,
+      helix: new kick.KickApi(streamerToken, f), moderatorId: c.kickId, broadcasterId: c.kickId,
+    };
+  }
+
   _botAccount() {
     const ch = this.channel;
     if (ch.ownBot && !ch.ownBot.tokens.invalid) return { kind: 'own', rec: ch.ownBot, save: () => this.m.store.saveChannel(ch) };
@@ -47,7 +78,9 @@ class ChannelRuntime {
     const engine = new BotEngine(mergeConfig(Object.assign({}, ch.config, { account: { channel: ch.login } })), {
       save: (cfg) => { const c = this.channel; c.config = stripAccount(cfg); this.m.store.saveChannel(c); },
       WebSocketImpl: this.m.WebSocketImpl,
+      platform: ch.platform || 'twitch',
       auth: async () => {
+        if (this.channel.platform === 'kick') return this._kickAuth();
         const bot = this._botAccount();
         if (!bot) throw new Error(ch.ownBot ? 'Your bot account needs to be connected again.' : 'The shared bot is not set up yet. Ask the admin to connect it.');
         const auth = this.m.auth;
@@ -102,9 +135,10 @@ function stripAccount(cfg) {
 }
 
 class BotManager {
-  constructor({ store, auth, WebSocketImpl }) {
+  constructor({ store, auth, WebSocketImpl, kick: kickDeps }) {
     this.store = store;
     this.auth = auth;
+    this.kick = kickDeps || null; // { auth, fetch, botName }
     this.WebSocketImpl = WebSocketImpl;
     this.runtimes = new Map();
   }
@@ -141,7 +175,7 @@ class BotManager {
 
   /** Restart channels that use the shared bot (after the shared bot account changes). */
   async restartShared() {
-    for (const c of this.store.allChannels()) if (c.enabled && !c.ownBot) await this.restart(c.id);
+    for (const c of this.store.allChannels()) if (c.enabled && !c.ownBot && c.platform !== 'kick') await this.restart(c.id);
   }
 
   stopAll() { for (const rt of this.runtimes.values()) rt.stop(true); }

@@ -1,6 +1,6 @@
-# ChatPilot – a chat bot for Twitch
+# ChatPilot – a chat bot for Twitch and Kick
 
-ChatPilot is a chat bot that any streamer can add to their channel by logging in with Twitch.
+ChatPilot is a chat bot that any streamer can add to their channel by logging in with **Twitch** or **Kick**.
 A **shared bot account** (for example `ChatPilotBot`) joins every channel, and streamers can connect **their own bot account** instead.
 
 It has four ways in, all showing the same dashboard:
@@ -35,6 +35,7 @@ The bot runs on the server 24/7, so it keeps working after the app or browser is
 | **Dashboard** | Live chat with one-click delete, timeout and ban. You can also send messages as the bot and see stats and a bot log. |
 | **Marketplace** | One-click modules (Loyalty points, Giveaways, Polls, Mini-games, Counters, Auto-replies, Auto shout-out, Welcome back) and content packs (command packs, timers, a scam shield and alert styles). |
 | **Update Center** | Shows the installed version and what's new. The server checks GitHub for releases and installs updates with one click, or automatically. |
+| **Kick** | Log in with Kick: the same features (commands, timers, moderation, alerts, Marketplace) plus Kick follower alerts. |
 | **Own bot account** | Settings → Bot account → *Use my own bot account*. Switch back to the shared bot at any time. |
 
 ---
@@ -110,6 +111,18 @@ All channel data is stored in the `data` folder. To back up, copy that folder.
    - Tip: do this in a private browser window, or log out of Twitch first, so Twitch doesn't sign you in as yourself automatically.
 
 That's it. Any streamer can now open the site, log in and press **Start bot**.
+
+### 4b. Adding Kick (optional)
+On Kick, the shared bot is the account that owns the Kick app: messages sent "as the bot" appear under that account.
+1. Create a Kick account for the bot, for example `ChatPilotBot`.
+2. Logged in as that account, go to <https://kick.com/settings/developer> and create an app:
+   - **Redirect URL:** `https://YOUR-SERVER/auth/kick/callback`
+   - **Webhooks:** turn them **on**, with webhook URL `https://YOUR-SERVER/kick/webhook`
+   - **Scopes:** `user:read`, `channel:read`, `chat:write`, `events:subscribe`, `moderation:ban`, `moderation:chat_message:manage`
+3. Put the app's **Client ID** and **Client Secret** in `.env` as `KICK_CLIENT_ID` and `KICK_CLIENT_SECRET`. The Ubuntu installer asks for them; just run it again. Then restart the server.
+4. The login page now shows **Log in with Kick**. To make a Kick account an admin, add it to `ADMIN_LOGINS` as `kick:theirname`.
+
+How it works on Kick: Kick doesn't offer a chat connection for bots, so ChatPilot subscribes to each streamer's chat and events through Kick's webhooks and checks Kick's signature on every event. It replies through Kick's chat API. Moderation uses the streamer's own permission.
 
 ### 5. Point the apps at your server
 Put your address in `web/js/config.js`:

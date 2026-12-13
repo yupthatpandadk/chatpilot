@@ -70,6 +70,7 @@ h2 { font-size: 1.05rem; margin: 0 0 10px; }
 .btn.ghost { background: transparent; }
 .btn.small { padding: 4px 10px; font-size: 0.85rem; }
 .btn.twitch { background: #9146ff; border-color: #9146ff; color: #fff; }
+.btn.kick { background: #53fc18; border-color: #53fc18; color: #0b0e0f; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }

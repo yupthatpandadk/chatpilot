@@ -55,6 +55,18 @@ else
   grep -q '^CHATPILOT_UPDATER=' .env || echo 'CHATPILOT_UPDATER=systemd' >> .env
   echo "Kept your existing settings in $DIR/.env"
 fi
+# Optional: Kick
+if ! grep -q '^KICK_CLIENT_ID=.\+' .env; then
+  echo
+  echo "Kick (optional): create an app at https://kick.com/settings/developer, logged in as the Kick account that should be the shared bot."
+  echo "  Redirect URL: $URL/auth/kick/callback    Webhook URL: $URL/kick/webhook (turn webhooks on)"
+  KID=$(ask "Kick Client ID (leave empty to skip Kick)")
+  if [ -n "$KID" ]; then
+    KSEC=$(ask "Kick Client Secret")
+    sed -i '/^KICK_CLIENT_ID=/d;/^KICK_CLIENT_SECRET=/d' .env
+    printf 'KICK_CLIENT_ID=%s\nKICK_CLIENT_SECRET=%s\n' "$KID" "$KSEC" >> .env
+  fi
+fi
 mkdir -p data
 
 # Update Center: the server drops data/update-request; systemd notices and runs the updater.

@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.2.0
+### 🟩 Kick support
+- Streamers can now **log in with Kick** as well as Twitch. Commands, timers, moderation, alerts and every Marketplace module work on Kick too.
+- On Kick, the shared bot is the Kick app's own bot account. Streamers can still connect their own Kick bot account.
+- New **follower alert** for Kick, plus alerts for Kick subs, gifted subs and Kicks.
+- Moderation (delete, timeout, ban) uses Kick's official moderation API.
+- Kick chat arrives through Kick's signed webhooks. ChatPilot checks every event's signature.
+
 ## v2.1.0
 ### 🛍️ Marketplace
 - New **Marketplace** tab: switch on modules and install content packs with one click.
